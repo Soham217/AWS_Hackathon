@@ -1,21 +1,80 @@
-import { Circle, CircleMarker, MapContainer, TileLayer } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef } from 'react';
+import { mapplsReady } from '../../../lib/mapplsLoader';
 import type { AlertLocation } from '../../../lib/types';
 
-/** Zoom that fits the error circle: about 2 x radius across a 240 px wide map at the latitude of the venue. */
+/** Zoom that fits the error circle inside a ~240 px wide map. */
 function zoomFor(radiusMeters: number): number {
   const metresPerPixelNeeded = (radiusMeters * 3) / 240;
   const z = Math.log2((156543.03 * Math.cos((26.9 * Math.PI) / 180)) / Math.max(metresPerPixelNeeded, 0.05));
   return Math.max(15, Math.min(20, Math.floor(z)));
 }
 
-/** Small map for one Match Alert: pin plus a translucent error-radius circle, labelled as an estimate. */
-export function AlertLocationMap({ location, reason }: { location?: AlertLocation | null; reason?: string }) {
+interface Props {
+  location?: AlertLocation | null;
+  reason?: string;
+}
+
+/** Small Mappls map showing the estimated location of a Match Alert with an error-radius circle. */
+export function AlertLocationMap({ location, reason }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<unknown>(null);
+
+  useEffect(() => {
+    if (!location) return;
+    let cancelled = false;
+    const container = containerRef.current;
+    if (!container) return;
+
+    mapplsReady().then(() => {
+      if (cancelled || mapRef.current) return;
+      const { mappls } = window;
+
+      const map = new mappls.Map(container, {
+        center: { lat: location.lat, lng: location.lng },
+        zoom: zoomFor(location.errorRadiusMeters),
+        zoomControl: false,
+        scrollWheelZoom: false,
+        location: false,
+      });
+      mapRef.current = map;
+
+      // Red pin at estimated location
+      new mappls.Marker({
+        map,
+        position: { lat: location.lat, lng: location.lng },
+        popupHtml: `<span style="font-size:11px">Drone ${location.droneId}<br/>Alt ${Math.round(location.droneAltitudeMeters)} m</span>`,
+      });
+
+      // Error-radius circle
+      new mappls.Circle({
+        map,
+        center: { lat: location.lat, lng: location.lng },
+        radius: location.errorRadiusMeters,
+        strokeColor: '#dc2626',
+        strokeOpacity: 0.8,
+        strokeWeight: 1.5,
+        fillColor: '#ef4444',
+        fillOpacity: 0.15,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (container) container.innerHTML = '';
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location?.lat, location?.lng, location?.errorRadiusMeters]);
+
   if (!location) {
-    return <p className="text-sm text-slate-500">Estimated location unavailable{reason ? `: ${reason}` : ''}.</p>;
+    return (
+      <p className="text-sm text-slate-500">
+        Estimated location unavailable{reason ? `: ${reason}` : ''}.
+      </p>
+    );
   }
+
   const radius = Math.round(location.errorRadiusMeters);
-  const center: [number, number] = [location.lat, location.lng];
   return (
     <div className="space-y-1">
       <p className="text-sm font-medium">
@@ -24,11 +83,11 @@ export function AlertLocationMap({ location, reason }: { location?: AlertLocatio
           from {location.droneId} at {Math.round(location.droneAltitudeMeters)} m, flat-ground estimate
         </span>
       </p>
-      <MapContainer center={center} zoom={zoomFor(location.errorRadiusMeters)} scrollWheelZoom={false} className="h-48 w-full rounded border border-slate-300">
-        <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
-        <Circle center={center} radius={location.errorRadiusMeters} pathOptions={{ color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.2, weight: 1 }} />
-        <CircleMarker center={center} radius={7} pathOptions={{ color: '#7f1d1d', fillColor: '#dc2626', fillOpacity: 0.95 }} />
-      </MapContainer>
+      <div
+        ref={containerRef}
+        className="h-48 w-full rounded-lg border border-slate-200 overflow-hidden"
+        aria-label="Alert estimated location map"
+      />
     </div>
   );
 }

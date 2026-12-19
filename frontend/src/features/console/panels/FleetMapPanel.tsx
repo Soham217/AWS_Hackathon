@@ -1,14 +1,9 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
+import { mapplsReady } from '../../../lib/mapplsLoader';
 import { api, errorMessage, isUnauthorized } from '../../../lib/api';
 
 type DroneState = 'patrolling' | 'dispatched' | 'returning';
-interface LatLng {
-  lat: number;
-  lng: number;
-}
+interface LatLng { lat: number; lng: number }
 interface DroneStatus {
   droneId: string;
   state: DroneState;
@@ -19,11 +14,7 @@ interface DroneStatus {
   orbiting: boolean;
   homeZone: string;
 }
-interface DispatchInfo {
-  caseId: string;
-  point: LatLng;
-  droneIds: string[];
-}
+interface DispatchInfo { caseId: string; point: LatLng; droneIds: string[] }
 interface Venue {
   name: string;
   bounds: { south: number; west: number; north: number; east: number };
@@ -32,72 +23,217 @@ interface Venue {
 }
 
 const POLL_MS = 1000;
-const STATE_COLOUR: Record<DroneState, string> = { patrolling: '#16a34a', dispatched: '#dc2626', returning: '#d97706' };
+const STATE_COLOUR: Record<DroneState, string> = {
+  patrolling: '#16a34a',
+  dispatched: '#dc2626',
+  returning: '#d97706',
+};
 const STATE_TEXT: Record<DroneState, string> = {
   patrolling: 'Patrolling its zone',
   dispatched: 'Dispatched to a Case',
   returning: 'Returning to patrol',
 };
 
-/** The marker glides between the 1 Hz updates because Leaflet moves it with a CSS transform. */
-const STYLE = `.drone-marker{transition:transform ${POLL_MS}ms linear}.drone-dot{width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 4px rgba(0,0,0,.6)}`;
-
-function droneIcon(state: DroneState): L.DivIcon {
-  return L.divIcon({
-    className: 'drone-marker',
-    html: `<div class="drone-dot" style="background:${STATE_COLOUR[state]}"></div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
-  });
-}
-
-/** Venue map: Patrol Zones, the live Drone position and state, and the Case last-seen points. */
+/** Venue Mappls map: patrol zones, live drone positions, and Case last-seen points. */
 export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [venue, setVenue] = useState<Venue | null>(null);
   const [drones, setDrones] = useState<DroneStatus[]>([]);
   const [dispatches, setDispatches] = useState<DispatchInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const onUnauthorizedRef = useRef(onUnauthorized);
-  useEffect(() => {
-    onUnauthorizedRef.current = onUnauthorized;
-  }, [onUnauthorized]);
 
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  useEffect(() => { onUnauthorizedRef.current = onUnauthorized; }, [onUnauthorized]);
+
+  // Map refs
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<unknown>(null);
+  // Per-drone marker map: droneId → mappls.Marker
+  const droneMarkersRef = useRef<Map<string, unknown>>(new Map());
+  // Per-case layers: caseId → { pin, circle }
+  const caseLayersRef = useRef<Map<string, { pin: unknown; circle: unknown }>>(new Map());
+  // Zone layers (drawn once)
+  const zonesDrawnRef = useRef(false);
+
+  // ── Data polling ──────────────────────────────────────────────────────────
   useEffect(() => {
     let stopped = false;
     let busy = false;
+
     const load = async () => {
       if (busy) return;
       busy = true;
       try {
         const res = await api.get<{ drones: DroneStatus[]; dispatches: DispatchInfo[] }>('/drones');
-        if (stopped) return;
-        setDrones(res.data.drones);
-        setDispatches(res.data.dispatches);
-        setError(null);
+        if (!stopped) { setDrones(res.data.drones); setDispatches(res.data.dispatches); setError(null); }
       } catch (err) {
         if (isUnauthorized(err)) onUnauthorizedRef.current();
         else if (!stopped) setError(errorMessage(err));
-      } finally {
-        busy = false;
-      }
+      } finally { busy = false; }
     };
-    api
-      .get<Venue>('/venue')
+
+    api.get<Venue>('/venue')
       .then((r) => !stopped && setVenue(r.data))
-      .catch((err) => (isUnauthorized(err) ? onUnauthorizedRef.current() : setError(errorMessage(err))));
+      .catch((err) => isUnauthorized(err) ? onUnauthorizedRef.current() : setError(errorMessage(err)));
+
     const first = setTimeout(load, 0);
     const id = setInterval(load, POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(first);
-      clearInterval(id);
-    };
+    return () => { stopped = true; clearTimeout(first); clearInterval(id); };
   }, []);
+
+  // ── Initialise map when venue loads ───────────────────────────────────────
+  useEffect(() => {
+    if (!venue) return;
+    const container = containerRef.current;
+    if (!container) return;
+    let cancelled = false;
+
+    mapplsReady().then(() => {
+      if (cancelled || mapRef.current) return;
+      const { mappls } = window;
+
+      const centerLat = (venue.bounds.south + venue.bounds.north) / 2;
+      const centerLng = (venue.bounds.west + venue.bounds.east) / 2;
+
+      const map = new mappls.Map(container, {
+        center: { lat: centerLat, lng: centerLng },
+        zoom: 17,
+        zoomControl: true,
+        scrollWheelZoom: true,
+        location: false,
+      });
+      mapRef.current = map;
+
+      // Draw zones and patrol loops once the map is ready
+      mappls.addListener(map, 'load', () => {
+        if (zonesDrawnRef.current) return;
+        zonesDrawnRef.current = true;
+
+        for (const z of venue.zones) {
+          // Zone polygon
+          new mappls.Polygon({
+            map,
+            paths: z.polygon.map((p) => ({ lat: p.lat, lng: p.lng })),
+            strokeColor: '#2563eb',
+            strokeOpacity: 0.8,
+            strokeWeight: 2,
+            fillColor: '#3b82f6',
+            fillOpacity: 0.08,
+          });
+
+          // Patrol waypoint loop (dashed polyline)
+          const loopPath = [...z.waypoints, z.waypoints[0]].map((p) => ({ lat: p.lat, lng: p.lng }));
+          new mappls.Polyline({
+            map,
+            path: loopPath,
+            strokeColor: '#2563eb',
+            strokeOpacity: 0.5,
+            strokeWeight: 1,
+            strokeDasharray: '4 6',
+          });
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (container) container.innerHTML = '';
+      mapRef.current = null;
+      droneMarkersRef.current.clear();
+      caseLayersRef.current.clear();
+      zonesDrawnRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venue]);
+
+  // ── Update drone markers on each poll ─────────────────────────────────────
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const { mappls } = window;
+    if (!mappls) return;
+
+    const seen = new Set<string>();
+    for (const d of drones) {
+      seen.add(d.droneId);
+      const colour = STATE_COLOUR[d.state];
+      const existing = droneMarkersRef.current.get(d.droneId) as {
+        setPosition: (p: LatLng) => void;
+        setIcon: (i: unknown) => void;
+      } | undefined;
+
+      if (existing) {
+        existing.setPosition({ lat: d.position.lat, lng: d.position.lng });
+      } else {
+        const marker = new mappls.Marker({
+          map: mapRef.current,
+          position: { lat: d.position.lat, lng: d.position.lng },
+          icon: {
+            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+              `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" fill="${colour}" stroke="white" stroke-width="2.5"/></svg>`
+            )}`,
+            scaledSize: { width: 20, height: 20 },
+          },
+          popupHtml: `<strong>${d.droneId}</strong>: ${STATE_TEXT[d.state]}<br/>Alt ${Math.round(d.altitudeMeters)} m`,
+        });
+        droneMarkersRef.current.set(d.droneId, marker);
+      }
+    }
+
+    // Remove markers for drones no longer in the list
+    for (const [id, marker] of droneMarkersRef.current) {
+      if (!seen.has(id)) {
+        (marker as { remove: () => void }).remove?.();
+        droneMarkersRef.current.delete(id);
+      }
+    }
+  }, [drones]);
+
+  // ── Update case last-seen pins ─────────────────────────────────────────────
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const { mappls } = window;
+    if (!mappls) return;
+
+    const seen = new Set<string>();
+    for (const c of dispatches) {
+      seen.add(c.caseId);
+      if (!caseLayersRef.current.has(c.caseId)) {
+        const pin = new mappls.Marker({
+          map: mapRef.current,
+          position: { lat: c.point.lat, lng: c.point.lng },
+          icon: {
+            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+              `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="6" fill="#ef4444" stroke="#7f1d1d" stroke-width="2"/></svg>`
+            )}`,
+            scaledSize: { width: 16, height: 16 },
+          },
+          popupHtml: `<span style="font-size:11px">Case last seen${c.droneIds.length === 0 ? ' (waiting for drone)' : ''}</span>`,
+        });
+        const circle = new mappls.Circle({
+          map: mapRef.current,
+          center: { lat: c.point.lat, lng: c.point.lng },
+          radius: venue?.orbitRadiusMeters ?? 30,
+          strokeColor: '#dc2626',
+          strokeOpacity: 0.6,
+          strokeWeight: 1,
+          fillOpacity: 0,
+        });
+        caseLayersRef.current.set(c.caseId, { pin, circle });
+      }
+    }
+
+    // Remove layers for closed cases
+    for (const [id, layers] of caseLayersRef.current) {
+      if (!seen.has(id)) {
+        (layers.pin as { remove: () => void }).remove?.();
+        (layers.circle as { remove: () => void }).remove?.();
+        caseLayersRef.current.delete(id);
+      }
+    }
+  }, [dispatches, venue?.orbitRadiusMeters]);
 
   return (
     <section className="space-y-3">
-      <style>{STYLE}</style>
-
+      {/* Header */}
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-slate-800">Drone Fleet</h2>
         {drones.length > 0 && (
@@ -114,14 +250,8 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
       {/* Drone status chips */}
       <div className="flex flex-wrap gap-2">
         {drones.map((d) => (
-          <div
-            key={d.droneId}
-            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm shadow-sm"
-          >
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ background: STATE_COLOUR[d.state], boxShadow: `0 0 0 3px ${STATE_COLOUR[d.state]}33` }}
-            />
+          <div key={d.droneId} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm shadow-sm">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOUR[d.state], boxShadow: `0 0 0 3px ${STATE_COLOUR[d.state]}33` }} />
             <span className="font-medium text-slate-700">{d.droneId}</span>
             <span className="text-slate-400">·</span>
             <span className="text-slate-500 capitalize">{d.state}</span>
@@ -145,42 +275,7 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
       {/* Map */}
       {venue && (
         <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
-          <MapContainer
-            bounds={[
-              [venue.bounds.south, venue.bounds.west],
-              [venue.bounds.north, venue.bounds.east],
-            ]}
-            style={{ height: 440 }}
-            className="w-full"
-          >
-            <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            {venue.zones.map((z) => (
-              <Polygon key={z.id} positions={z.polygon.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 2, fillOpacity: 0.08 }}>
-                <Tooltip sticky>{z.label}</Tooltip>
-              </Polygon>
-            ))}
-            {venue.zones.map((z) => (
-              <Polyline key={`${z.id}-loop`} positions={[...z.waypoints, z.waypoints[0]].map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 1, dashArray: '4 6' }} />
-            ))}
-            {dispatches.map((c) => (
-              <span key={c.caseId}>
-                <CircleMarker center={[c.point.lat, c.point.lng]} radius={7} pathOptions={{ color: '#7f1d1d', fillColor: '#ef4444', fillOpacity: 0.9 }}>
-                  <Tooltip>Case last seen{c.droneIds.length === 0 ? ' (waiting for a Drone)' : ''}</Tooltip>
-                </CircleMarker>
-                {c.droneIds.length > 0 && (
-                  <Circle center={[c.point.lat, c.point.lng]} radius={venue.orbitRadiusMeters} pathOptions={{ color: '#dc2626', weight: 1, dashArray: '3 5', fill: false }} />
-                )}
-              </span>
-            ))}
-            {drones.map((d) => (
-              <Marker key={d.droneId} position={[d.position.lat, d.position.lng]} icon={droneIcon(d.state)}>
-                <Popup>
-                  <strong>{d.droneId}</strong>: {STATE_TEXT[d.state]}<br />
-                  Altitude {Math.round(d.altitudeMeters)} m
-                </Popup>
-              </Marker>
-            ))}
-          </MapContainer>
+          <div ref={containerRef} style={{ height: 440 }} className="w-full" aria-label="Drone fleet map" />
         </div>
       )}
 
