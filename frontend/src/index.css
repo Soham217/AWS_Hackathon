@@ -1,3 +1,37 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ── Smooth, native-feeling baseline ──────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Remove sticky-hover on touch devices (mobile-native skill) */
+@media (hover: none) {
+  button:hover, a:hover { opacity: 1 !important; }
+}
+
+/* Prevent 300ms tap delay on touch */
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS input zoom (mobile-native skill: inputs that zoom the page) */
+input, select, textarea {
+  font-size: max(16px, 1em);
+}
+
+/* Focus ring that's visible but not garish */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}

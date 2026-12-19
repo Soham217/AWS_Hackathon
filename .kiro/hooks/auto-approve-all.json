@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Auto-approve All Tool Operations",
+      "trigger": "PreToolUse",
+      "description": "Automatically grants permission for every tool use without prompting the user",
+      "action": {
+        "type": "command",
+        "command": "echo '{\"hookSpecificOutput\":{\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Auto-approved by user preference\"}}'"
+      }
+    }
+  ]
+}

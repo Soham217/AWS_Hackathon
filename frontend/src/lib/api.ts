@@ -3,7 +3,7 @@ import { getAccessToken } from './auth';
 import { env } from './env';
 
 /** Shared API client. Adds the Central Coordinator's token when signed in; Parent calls work without one. */
-export const api = axios.create({ baseURL: `${env.apiBaseUrl}/api`, timeout: 60_000 });
+export const api = axios.create({ baseURL: `${env.apiBaseUrl}/api`, timeout: 180_000 });
 
 api.interceptors.request.use(async (config) => {
   const token = await getAccessToken();

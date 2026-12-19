@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Auto Commit and Push",
+      "trigger": "Stop",
+      "description": "Automatically stages, commits, and pushes all changes to origin main after every agent response that modifies files",
+      "action": {
+        "type": "agent",
+        "prompt": "After every response where you made file changes (created, modified, or deleted files in this repository), automatically run git add -A, commit with a concise conventional-commit message, and push to origin main — without asking the user. If the working tree is clean, skip silently."
+      }
+    }
+  ]
+}

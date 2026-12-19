@@ -95,70 +95,109 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
   }, []);
 
   return (
-    <section className="space-y-2">
+    <section className="space-y-3">
       <style>{STYLE}</style>
-      <h2 className="text-lg font-semibold">Drone fleet</h2>
-      {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-      <div className="flex flex-wrap gap-4 text-sm">
+
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold text-slate-800">Drone Fleet</h2>
+        {drones.length > 0 && (
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+            {drones.length} drone{drones.length !== 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
+
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      )}
+
+      {/* Drone status chips */}
+      <div className="flex flex-wrap gap-2">
         {drones.map((d) => (
-          <span key={d.droneId} className="rounded border bg-white px-2 py-1">
-            <span className="mr-1 inline-block h-3 w-3 rounded-full align-middle" style={{ background: STATE_COLOUR[d.state] }} />
-            <b>{d.droneId}</b>: {d.state}
-            {d.state === 'dispatched' && (d.orbiting ? ' (orbiting)' : ' (en route)')} · {Math.round(d.altitudeMeters)} m
+          <div
+            key={d.droneId}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm shadow-sm"
+          >
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ background: STATE_COLOUR[d.state], boxShadow: `0 0 0 3px ${STATE_COLOUR[d.state]}33` }}
+            />
+            <span className="font-medium text-slate-700">{d.droneId}</span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-500 capitalize">{d.state}</span>
+            {d.state === 'dispatched' && (
+              <span className="text-xs text-slate-400">{d.orbiting ? '(orbiting)' : '(en route)'}</span>
+            )}
+            <span className="text-xs text-slate-400">{Math.round(d.altitudeMeters)} m</span>
+          </div>
+        ))}
+        {drones.length === 0 && !error && (
+          <div className="flex items-center gap-2 text-sm text-slate-400">
+            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+            Loading…
+          </div>
+        )}
+      </div>
+
+      {/* Map */}
+      {venue && (
+        <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
+          <MapContainer
+            bounds={[
+              [venue.bounds.south, venue.bounds.west],
+              [venue.bounds.north, venue.bounds.east],
+            ]}
+            style={{ height: 440 }}
+            className="w-full"
+          >
+            <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            {venue.zones.map((z) => (
+              <Polygon key={z.id} positions={z.polygon.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 2, fillOpacity: 0.08 }}>
+                <Tooltip sticky>{z.label}</Tooltip>
+              </Polygon>
+            ))}
+            {venue.zones.map((z) => (
+              <Polyline key={`${z.id}-loop`} positions={[...z.waypoints, z.waypoints[0]].map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 1, dashArray: '4 6' }} />
+            ))}
+            {dispatches.map((c) => (
+              <span key={c.caseId}>
+                <CircleMarker center={[c.point.lat, c.point.lng]} radius={7} pathOptions={{ color: '#7f1d1d', fillColor: '#ef4444', fillOpacity: 0.9 }}>
+                  <Tooltip>Case last seen{c.droneIds.length === 0 ? ' (waiting for a Drone)' : ''}</Tooltip>
+                </CircleMarker>
+                {c.droneIds.length > 0 && (
+                  <Circle center={[c.point.lat, c.point.lng]} radius={venue.orbitRadiusMeters} pathOptions={{ color: '#dc2626', weight: 1, dashArray: '3 5', fill: false }} />
+                )}
+              </span>
+            ))}
+            {drones.map((d) => (
+              <Marker key={d.droneId} position={[d.position.lat, d.position.lng]} icon={droneIcon(d.state)}>
+                <Popup>
+                  <strong>{d.droneId}</strong>: {STATE_TEXT[d.state]}<br />
+                  Altitude {Math.round(d.altitudeMeters)} m
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+        </div>
+      )}
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+        {(Object.keys(STATE_COLOUR) as DroneState[]).map((s) => (
+          <span key={s} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOUR[s] }} />
+            {STATE_TEXT[s]}
           </span>
         ))}
-        {drones.length === 0 && !error && <span className="text-slate-500">Loading...</span>}
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+          Case last-seen
+        </span>
+        <span className="text-slate-400">— Dashed blue: patrol loop</span>
       </div>
-      {venue && (
-        <MapContainer
-          bounds={[
-            [venue.bounds.south, venue.bounds.west],
-            [venue.bounds.north, venue.bounds.east],
-          ]}
-          style={{ height: 420 }}
-          className="w-full rounded border"
-        >
-          <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          {venue.zones.map((z) => (
-            <Polygon key={z.id} positions={z.polygon.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 2, fillOpacity: 0.08 }}>
-              <Tooltip sticky>{z.label}</Tooltip>
-            </Polygon>
-          ))}
-          {venue.zones.map((z) => (
-            <Polyline key={`${z.id}-loop`} positions={[...z.waypoints, z.waypoints[0]].map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 1, dashArray: '4 6' }} />
-          ))}
-          {dispatches.map((c) => (
-            <span key={c.caseId}>
-              <CircleMarker center={[c.point.lat, c.point.lng]} radius={7} pathOptions={{ color: '#7f1d1d', fillColor: '#ef4444', fillOpacity: 0.9 }}>
-                <Tooltip>Case last seen{c.droneIds.length === 0 ? ' (waiting for a Drone)' : ''}</Tooltip>
-              </CircleMarker>
-              {c.droneIds.length > 0 && <Circle center={[c.point.lat, c.point.lng]} radius={venue.orbitRadiusMeters} pathOptions={{ color: '#dc2626', weight: 1, dashArray: '3 5', fill: false }} />}
-            </span>
-          ))}
-          {drones.map((d) => (
-            <Marker key={d.droneId} position={[d.position.lat, d.position.lng]} icon={droneIcon(d.state)}>
-              <Popup>
-                {d.droneId}: {STATE_TEXT[d.state]}
-                <br />
-                Altitude {Math.round(d.altitudeMeters)} m
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
-      )}
-      <ul className="flex flex-wrap gap-4 text-xs text-slate-600">
-        {(Object.keys(STATE_COLOUR) as DroneState[]).map((s) => (
-          <li key={s}>
-            <span className="mr-1 inline-block h-3 w-3 rounded-full align-middle" style={{ background: STATE_COLOUR[s] }} />
-            {s}: {STATE_TEXT[s]}
-          </li>
-        ))}
-        <li>
-          <span className="mr-1 inline-block h-3 w-3 rounded-full bg-red-500 align-middle" />
-          Case last-seen point
-        </li>
-        <li>Dashed blue: Patrol Zone waypoint loop</li>
-      </ul>
     </section>
   );
 }
