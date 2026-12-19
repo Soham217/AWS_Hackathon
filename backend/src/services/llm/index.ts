@@ -3,6 +3,7 @@ import { loadNvidiaApiKey } from './apiKey';
 import { createBedrockProvider } from './bedrockProvider';
 import { resolveLlmConfig } from './config';
 import type { LegacyBedrock, LlmSection } from './config';
+import { createCustomProvider } from './customProvider';
 import { createNvidiaProvider } from './nvidiaProvider';
 import { LlmConfigError } from './types';
 import type { LlmProvider } from './types';
@@ -12,15 +13,25 @@ export { extractJson, structuredSystemPrompt, structuredMessages, textMessages }
 export { sanitise } from './sanitise';
 export { loadNvidiaApiKey } from './apiKey';
 export { resolveLlmConfig } from './config';
+export { createCustomProvider } from './customProvider';
 export { createNvidiaProvider } from './nvidiaProvider';
 export { createBedrockProvider } from './bedrockProvider';
 
 /**
- * Builds the provider chosen by config/detection.json `llm.provider`. Unknown providers and missing blocks
- * are rejected earlier, when the config is parsed, so the process never starts with a bad selection.
+ * Uses the self-hosted OpenAI-compatible endpoint when LLM_BASE_URL is set (for example from backend/.env).
+ * Otherwise builds the provider chosen by config/detection.json `llm.provider`.
  */
 export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: LegacyBedrock }): LlmProvider {
   const resolved = resolveLlmConfig(detection);
+  const customBaseUrl = process.env.LLM_BASE_URL?.trim();
+  if (customBaseUrl) {
+    return createCustomProvider({
+      baseUrl: customBaseUrl,
+      modelId: process.env.LLM_MODEL_ID?.trim() || resolved.modelId,
+      temperature: resolved.temperature,
+      apiKey: () => process.env.LLM_API_KEY?.trim() || undefined,
+    });
+  }
   if (resolved.provider === 'nvidia') {
     if (!resolved.nvidia) throw new LlmConfigError('llm.nvidia is missing');
     if (!loadNvidiaApiKey()) {

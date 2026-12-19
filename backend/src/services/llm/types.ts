@@ -4,7 +4,7 @@
  * never invents or repairs values. Contract: backend/README.md, section "Model provider adapter".
  */
 
-export type LlmProviderName = 'nvidia' | 'bedrock';
+export type LlmProviderName = 'nvidia' | 'bedrock' | 'custom';
 
 export const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type ImageMime = (typeof IMAGE_MIMES)[number];
