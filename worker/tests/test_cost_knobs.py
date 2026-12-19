@@ -58,8 +58,8 @@ def test_the_configured_knobs_reach_the_limiters_and_the_sampler(tmp_path, video
         analyzer = worker.analyzer
         assert worker.sampler.fps == 0.5
         assert analyzer.detector._limiter.max_per_minute == 11
-        assert analyzer.scorer._limiter.max_per_minute == 7
-        assert analyzer.faces._limiter.max_per_minute == 13
+        assert analyzer.candidates.scorer._limiter.max_per_minute == 7
+        assert analyzer.candidates.faces._limiter.max_per_minute == 13
     finally:
         source.close()
 

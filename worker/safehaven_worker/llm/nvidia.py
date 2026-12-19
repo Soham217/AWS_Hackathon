@@ -20,6 +20,8 @@ from .types import LlmConfigError, LlmImage, LlmOutputError, LlmProviderError
 
 class NvidiaProvider:
     provider = "nvidia"
+    key_name = "NVIDIA_API_KEY"
+    key_hint = ".secrets/nvidia.env"
 
     def __init__(self, settings: LlmSettings, api_key: Callable[[], str | None],
                  before_attempt: Callable[[], None] | None = None,
@@ -51,8 +53,8 @@ class NvidiaProvider:
               json_mode: bool) -> tuple[str, str | None]:
         key = self._api_key()
         if not key:
-            raise LlmConfigError("NVIDIA_API_KEY is not set. Set the environment variable "
-                                 "(local development may use .secrets/nvidia.env).")
+            raise LlmConfigError(f"{self.key_name} is not set. Set the environment variable "
+                                 f"(local development may use {self.key_hint}).")
         s = self._s
         body: dict[str, Any] = {
             "model": s.model_id, "messages": messages,
@@ -68,7 +70,7 @@ class NvidiaProvider:
         started = time.monotonic()
         value, attempts = with_retry(lambda _n: self._post(payload, headers, key), s.max_retries, self._sleep,
                                      self._before)
-        lg.info("llm call", provider="nvidia", modelId=s.model_id, task=task, attempts=attempts,
+        lg.info("llm call", provider=self.provider, modelId=s.model_id, task=task, attempts=attempts,
                 ms=round((time.monotonic() - started) * 1000))
         return value
 
@@ -84,18 +86,22 @@ class NvidiaProvider:
             except OSError:
                 body = ""
             status = err.code
-            raise LlmProviderError(f"nvidia HTTP {status}: {sanitise(_error_message(body), [key])}", "nvidia",
-                                   status in (408, 429) or status >= 500, status) from None
+            raise LlmProviderError(f"{self.provider} HTTP {status}: {sanitise(_error_message(body), [key])}",
+                                   self.provider, status in (408, 429) or status >= 500, status) from None
         except (socket.timeout, TimeoutError):
-            raise LlmProviderError(f"nvidia request timed out after {self._s.timeout_seconds:g}s", "nvidia", True) from None
+            raise LlmProviderError(f"{self.provider} request timed out after {self._s.timeout_seconds:g}s",
+                                   self.provider, True) from None
         except urllib.error.URLError as err:
             if isinstance(err.reason, (socket.timeout, TimeoutError)):
-                raise LlmProviderError(f"nvidia request timed out after {self._s.timeout_seconds:g}s", "nvidia", True) from None
+                raise LlmProviderError(f"{self.provider} request timed out after {self._s.timeout_seconds:g}s",
+                                       self.provider, True) from None
             reason = getattr(err.reason, "strerror", None) or type(err.reason).__name__
-            raise LlmProviderError(f"nvidia network error: {sanitise(str(reason), [key])}", "nvidia", True) from None
+            raise LlmProviderError(f"{self.provider} network error: {sanitise(str(reason), [key])}",
+                                   self.provider, True) from None
         except OSError as err:
-            raise LlmProviderError(f"nvidia network error: {sanitise(str(err), [key])}", "nvidia", True) from None
-        return _parse_chat(raw, key)
+            raise LlmProviderError(f"{self.provider} network error: {sanitise(str(err), [key])}",
+                                   self.provider, True) from None
+        return _parse_chat(raw, key, self.provider)
 
 
 def _error_message(raw: str) -> str:
@@ -115,11 +121,11 @@ def _error_message(raw: str) -> str:
     return raw
 
 
-def _parse_chat(raw: str, key: str) -> tuple[str, str | None]:
+def _parse_chat(raw: str, key: str, provider: str = "nvidia") -> tuple[str, str | None]:
     try:
         j = json.loads(raw)
     except ValueError:
-        raise LlmProviderError(f"nvidia returned a non-JSON response: {sanitise(raw, [key])}", "nvidia", False) from None
+        raise LlmProviderError(f"{provider} returned a non-JSON response: {sanitise(raw, [key])}", provider, False) from None
     choice = (j.get("choices") or [{}])[0] if isinstance(j, dict) else {}
     content = (choice.get("message") or {}).get("content")
     if isinstance(content, str):

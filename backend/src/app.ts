@@ -49,7 +49,7 @@ export const MAX_BODY_BYTES = '16kb';
 export function createApp(options: AppOptions = {}): express.Express {
   const config = options.config ?? loadConfig();
   const clients = createAwsClients(config.aws.region);
-  // Model provider adapter (ADR 0004): nvidia or bedrock, chosen by config/detection.json llm.provider.
+  // Model provider adapter (ADR 0004): nvidia, openrouter or bedrock, chosen by config/detection.json llm.provider.
   const llm = createLlmProvider(config.detection);
   logger.info('model provider', { provider: llm.provider, modelId: llm.modelId });
   const origins = options.corsOrigins ?? (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim());

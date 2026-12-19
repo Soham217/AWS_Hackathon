@@ -59,3 +59,21 @@ def annotate_frame(frame: np.ndarray, box: Box, label: str) -> np.ndarray:
     cv2.rectangle(out, (x1, ty - th - base), (min(w - 1, x1 + tw + 4), ty + base), (0, 0, 255), -1)
     cv2.putText(out, label, (x1 + 2, ty), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), thickness, cv2.LINE_AA)
     return out
+
+
+def annotate_label(image: np.ndarray, label: str) -> np.ndarray:
+    """Copy of a crop with a label bar at the top.
+
+    Used by the split pipeline: the cloud side receives only the person crop, not the full frame, so it
+    cannot draw the Candidate's box in frame coordinates.
+    """
+    out = image.copy()
+    h, w = out.shape[:2]
+    thickness = max(1, round(min(w, h) / 150))
+    scale = max(0.4, min(w, h) / 300)
+    (tw, th), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)
+    bar = min(h - 1, th + base + 2)
+    cv2.rectangle(out, (0, 0), (min(w - 1, tw + 4), bar), (0, 0, 255), -1)
+    cv2.putText(out, label, (2, min(bar - 2, h - 1)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255),
+                thickness, cv2.LINE_AA)
+    return out

@@ -5,16 +5,21 @@ import { sanitise } from './sanitise';
 import { withRetry } from './retry';
 import type { RetryOptions } from './retry';
 import { LlmConfigError, LlmOutputError, LlmProviderError } from './types';
-import type { LlmProvider, StructuredRequest, TextRequest } from './types';
+import type { LlmProvider, LlmProviderName, StructuredRequest, TextRequest } from './types';
 import type { ResolvedLlmConfig } from './config';
 
 export interface NvidiaProviderOptions {
+  /** The nvidia block, or the structurally compatible openrouter block. */
   config: NonNullable<ResolvedLlmConfig['nvidia']>;
   temperature: number;
   /** Called on every request, so a key set later is found. Returns undefined when there is none. */
   apiKey: () => string | undefined;
   /** Test hooks for the backoff only (the HTTP call is always real). */
   retry?: Pick<RetryOptions, 'sleep' | 'random' | 'baseDelayMs' | 'maxDelayMs'>;
+  /** Defaults to nvidia. OpenRouter reuses this transport with its own name and key. */
+  providerName?: LlmProviderName;
+  keyName?: string;
+  keyHint?: string;
 }
 
 interface ChatResult {
@@ -22,15 +27,18 @@ interface ChatResult {
   finishReason?: string;
 }
 
-/** OpenAI-compatible chat/completions (NVIDIA-hosted API). Images travel as data URLs. */
+/** OpenAI-compatible chat/completions (NVIDIA-hosted and OpenRouter APIs). Images travel as data URLs. */
 export function createNvidiaProvider(opts: NvidiaProviderOptions): LlmProvider {
   const { config, temperature } = opts;
+  const providerName = opts.providerName ?? 'nvidia';
+  const keyName = opts.keyName ?? 'NVIDIA_API_KEY';
+  const keyHint = opts.keyHint ?? '.secrets/nvidia.env';
   const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
   async function chat(task: string, messages: ChatMessage[], req: { temperature?: number; maxTokens: number }, json: boolean): Promise<ChatResult> {
     const key = opts.apiKey();
     if (!key) {
-      throw new LlmConfigError('NVIDIA_API_KEY is not set. Set the environment variable (local development may use .secrets/nvidia.env).');
+      throw new LlmConfigError(`${keyName} is not set. Set the environment variable (local development may use ${keyHint}).`);
     }
     const body: Record<string, unknown> = {
       model: config.modelId,
@@ -55,29 +63,29 @@ export function createNvidiaProvider(opts: NvidiaProviderOptions): LlmProvider {
       } catch (err) {
         const e = err as Error & { cause?: { code?: string } };
         if (e.name === 'TimeoutError' || e.name === 'AbortError') {
-          throw new LlmProviderError(`nvidia request timed out after ${config.timeoutSeconds}s`, 'nvidia', true);
+          throw new LlmProviderError(`${providerName} request timed out after ${config.timeoutSeconds}s`, providerName, true);
         }
-        throw new LlmProviderError(`nvidia network error: ${sanitise(e.cause?.code ?? e.message, [key])}`, 'nvidia', true);
+        throw new LlmProviderError(`${providerName} network error: ${sanitise(e.cause?.code ?? e.message, [key])}`, providerName, true);
       }
       let raw: string;
       try {
         raw = await res.text();
       } catch (err) {
         const e = err as Error;
-        throw new LlmProviderError(`nvidia response not received: ${sanitise(e.message, [key])}`, 'nvidia', true, res.status);
+        throw new LlmProviderError(`${providerName} response not received: ${sanitise(e.message, [key])}`, providerName, true, res.status);
       }
       if (!res.ok) {
-        throw new LlmProviderError(`nvidia HTTP ${res.status}: ${sanitise(errorMessage(raw), [key])}`, 'nvidia', res.status === 429 || res.status === 408 || res.status >= 500, res.status);
+        throw new LlmProviderError(`${providerName} HTTP ${res.status}: ${sanitise(errorMessage(raw), [key])}`, providerName, res.status === 429 || res.status === 408 || res.status >= 500, res.status);
       }
-      return parseChat(raw, key);
+      return parseChat(raw, key, providerName);
     }, { maxRetries: config.maxRetries, ...opts.retry });
 
-    logger.info('llm call', { provider: 'nvidia', modelId: config.modelId, task, attempts, ms: Date.now() - started });
+    logger.info('llm call', { provider: providerName, modelId: config.modelId, task, attempts, ms: Date.now() - started });
     return value;
   }
 
   return {
-    provider: 'nvidia',
+    provider: providerName,
     modelId: config.modelId,
     async generateStructured(req: StructuredRequest) {
       const r = await chat(req.task, structuredMessages(req), req, true);
@@ -102,12 +110,12 @@ function errorMessage(raw: string): string {
   }
 }
 
-function parseChat(raw: string, key: string): ChatResult {
+function parseChat(raw: string, key: string, providerName: LlmProviderName = 'nvidia'): ChatResult {
   let j: { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> };
   try {
     j = JSON.parse(raw);
   } catch {
-    throw new LlmProviderError(`nvidia returned a non-JSON response: ${sanitise(raw, [key])}`, 'nvidia', false);
+    throw new LlmProviderError(`${providerName} returned a non-JSON response: ${sanitise(raw, [key])}`, providerName, false);
   }
   const choice = j.choices?.[0];
   const content = choice?.message?.content;

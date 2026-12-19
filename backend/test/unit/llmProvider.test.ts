@@ -13,11 +13,20 @@ const shipped = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '
 const clone = () => structuredClone(shipped);
 
 describe('provider selection from config/detection.json', () => {
-  it('the shipped config selects nvidia with its model id', () => {
+  it('the shipped config selects openrouter with its model id', () => {
     const r = resolveLlmConfig(parseDetectionConfig(shipped));
-    expect(r.provider).toBe('nvidia');
-    expect(r.modelId).toBe(shipped.llm.nvidia.modelId);
-    expect(createLlmProvider(parseDetectionConfig(shipped))).toMatchObject({ provider: 'nvidia', modelId: shipped.llm.nvidia.modelId });
+    expect(r.provider).toBe('openrouter');
+    expect(r.modelId).toBe(shipped.llm.openrouter.modelId);
+    expect(createLlmProvider(parseDetectionConfig(shipped))).toMatchObject({ provider: 'openrouter', modelId: shipped.llm.openrouter.modelId });
+  });
+
+  it('changing only llm.provider to nvidia selects the NVIDIA-hosted model', () => {
+    const d = clone();
+    d.llm.provider = 'nvidia';
+    const parsed = parseDetectionConfig(d);
+    const r = resolveLlmConfig(parsed);
+    expect(r).toMatchObject({ provider: 'nvidia', modelId: shipped.llm.nvidia.modelId });
+    expect(createLlmProvider(parsed)).toMatchObject({ provider: 'nvidia', modelId: shipped.llm.nvidia.modelId });
   });
 
   it('changing only llm.provider to bedrock selects Bedrock with the Nova 2 Lite model id', () => {
@@ -38,6 +47,7 @@ describe('provider selection from config/detection.json', () => {
 
   it('a selected provider without its block fails at startup', () => {
     const d = clone();
+    d.llm.provider = 'nvidia';
     delete d.llm.nvidia;
     expect(() => parseDetectionConfig(d)).toThrow(/llm\.nvidia block is missing/);
   });
