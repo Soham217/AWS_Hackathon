@@ -8,7 +8,8 @@
                    "drones":  "safehaven-drones",
                    "sightings":  "safehaven-sightings",
                    "matchAlerts":  "safehaven-match-alerts",
-                   "auditLog":  "safehaven-audit-log"
+                   "auditLog":  "safehaven-audit-log",
+                   "volunteers":  "safehaven-volunteers"
                },
     "ttlAttribute":  "expiresAt",
     "snsTopicArn":  "arn:aws:sns:us-east-1:397759109580:safehaven-alerts",

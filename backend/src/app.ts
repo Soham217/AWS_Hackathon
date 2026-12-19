@@ -22,6 +22,7 @@ import { createLlmProvider } from './services/llm';
 import { createPortfolioExtractor } from './services/portfolioService';
 import { activeTranscriptionProvider, createTranscriptionProvider } from './services/transcriptionFactory';
 import type { TranscriptionProvider } from './services/transcriptionProvider';
+import { createVolunteerService } from './services/volunteerService';
 import { requireCoordinator } from './utils/auth';
 import { loadConfig } from './utils/config';
 import type { AppConfig } from './utils/config';
@@ -65,6 +66,10 @@ export function createApp(options: AppOptions = {}): express.Express {
   // Ticket 10: Confirmation outputs and data deletion for every Case ending.
   const deletion = createDeletionService({ docs: clients.docs, s3: clients.s3, rekognition: clients.rekognition, audit }, config.aws);
   registerCaseCleanup(caseEvents, deletion);
+  // Volunteer response team: one DynamoDB table holds responder profiles and missions.
+  const volunteers = config.aws.tables.volunteers
+    ? createVolunteerService({ docs: clients.docs, s3: clients.s3, aws: config.aws, detection: config.detection })
+    : undefined;
   const confirmationHandler = createConfirmationHandler({
     docs: clients.docs,
     s3: clients.s3,
@@ -77,6 +82,7 @@ export function createApp(options: AppOptions = {}): express.Express {
     announcements: createAnnouncementService(llm, clients.polly, config.aws, config.detection),
     deletion,
     audit,
+    volunteers,
   });
 
   const app = express();
@@ -116,6 +122,9 @@ export function createApp(options: AppOptions = {}): express.Express {
       transcription: options.transcription ?? createTranscriptionProvider(clients, config.aws, config.detection),
       transcriptionProviderName: activeTranscriptionProvider(config.detection),
       transcriptionRateLimitPerMinute: options.transcriptionRateLimitPerMinute ?? Number(process.env.TRANSCRIPTION_RATE_LIMIT_PER_MINUTE ?? 5),
+      volunteers,
+      volunteerAccessCode: process.env.VOLUNTEER_ACCESS_CODE ?? 'safehaven-demo',
+      volunteerRateLimitPerMinute: Number(process.env.VOLUNTEER_RATE_LIMIT_PER_MINUTE ?? 20),
     }),
   );
 

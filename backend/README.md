@@ -53,6 +53,17 @@ All bodies are JSON, max 16 KB (larger gets 413). Errors are `{ "error": { "code
 | `GET /api/alerts` (alerts also carry `location: {lat, lng, errorRadiusMeters, droneId, droneAltitudeMeters, estimatedAt} \| null` and, when null, `locationReason`; ticket 08, passed through unchanged) | Central Coordinator | `{ alerts: MatchAlert[] }`, pending Match Alerts of all open Cases, ranked by `matchScore` descending. `?includeDecided=true` appends the confirmed/dismissed ones (ranked, after the pending ones). |
 | `GET /api/drones` | Central Coordinator | `{ drones: [{droneId, state: patrolling\|dispatched\|returning, position:{lat,lng}, altitudeMeters, headingDegrees, assignedCaseId, orbiting, homeZone, updatedAt}], dispatches: [{caseId, point, droneIds}] }`. |
 | `GET /api/venue` | Central Coordinator | Venue bounds, orbit radius, camera, and Patrol Zones with polygon, centre and waypoints. |
+| `POST /api/volunteers/session` | Volunteer (anonymous, `VOLUNTEER_RATE_LIMIT_PER_MINUTE`, default 20/IP/min) | Body `{ name, phone, role: "volunteer"\|"security"\|"medic", accessCode }`. The venue code is `VOLUNTEER_ACCESS_CODE` (default `safehaven-demo` locally). 201: `{ token, volunteer }`. The token is shown once; only its SHA-256 is stored (as the DynamoDB key). 401 `invalid_access_code`, 400 invalid body, 429. |
+| `GET /api/volunteers/me`, `PATCH /api/volunteers/me` | Volunteer | The signed-in responder. PATCH body: `{ availability?: "available"\|"busy"\|"off", lastLocation?: {lat,lng} }`. |
+| `GET /api/volunteer/venue` | Volunteer | `{ venue, zones: [{id,label,center,bounds}], reunificationPoint }` for the in-app map. No Case data. |
+| `GET /api/volunteer/missions` | Volunteer | `{ missions: Mission[] }`, active missions of the whole response team (first to accept wins). `?includeEnded=true` returns only this responder's ended missions. |
+| `GET /api/volunteer/missions/:id` | Volunteer | One mission with the full evidence and a presigned `frameUrl`. |
+| `POST /api/volunteer/missions/:id/claim` | Volunteer | `dispatched` -> `accepted`, conditionally: 409 `mission_taken` when another responder won. |
+| `POST /api/volunteer/missions/:id/status` | Volunteer | Body `{ status: "en_route"\|"arrived"\|"searching"\|"child_found"\|"reuniting"\|"reunited", note?, location? }`. Only the responder who accepted it (403 otherwise), only the next status in the chain (409). `child_found` stores the note/position, `reunited` closes the response. |
+| `GET /api/volunteers` | Central Coordinator | `{ volunteers: VolunteerProfile[] }` for the console. |
+| `GET /api/volunteer-missions` | Central Coordinator | `{ missions: Mission[] }`, every mission including ended ones. |
+| `POST /api/volunteer-missions/demo` | Central Coordinator | Seeds a clearly marked demo mission (no real Match Alert needed while the model providers are blocked). |
+| `POST /api/volunteer-missions/:id/cancel` | Central Coordinator | Stops an active mission. |
 
 Central Coordinator endpoints need `Authorization: Bearer <Cognito access token>` from the user pool in `config/aws.json`; otherwise 401.
 
@@ -69,6 +80,15 @@ Central Coordinator endpoints need `Authorization: Bearer <Cognito access token>
 Written by the Python worker (`worker/`), read here. Confirm and dismiss are ticket 09.
 
 `{ caseId, alertId, sightingId, matchScore (0-100), signals: { descriptionScore, faceSimilarity: number|null, faceUsed }, reasoning, attributes: [{ name, expected, observed, match: true|false|"unknown" }], annotatedFrameUrl, annotatedFrameUrlExpiresInSeconds, videoTimestampSeconds, box?: { left, top, width, height } (0-1), capturedAt?, createdAt, status: pending|confirmed|dismissed, decidedAt?, decidedBy? }`. `annotatedFrameUrl` is a presigned S3 GET link that lives `presignedUrlSeconds` (config). S3 keys are not returned.
+
+### Volunteer response
+
+The ground team uses the Expo app in `volunteer-app/`. Everything lives in one DynamoDB table (`aws.tables.volunteers`, `pk`/`sk`): responder profiles at `VOLUNTEER#<sha256(token)>` / `PROFILE`, missions at `MISSION` / `<uuid>`. The bearer token is never stored, only its hash.
+
+A Confirmation dispatches a mission from `confirmationHandler.ts` **before** the Case prefix is deleted: the annotated frame is copied to `volunteer/<missionId>/match.jpg` and the Portfolio, match evidence, zone and estimated location are snapshotted into the mission. Statuses: `dispatched -> accepted -> en_route -> arrived -> searching -> child_found -> reuniting -> reunited` (or `cancelled`). Every change is appended to the mission's `history` and is visible on the console's Volunteer Response board.
+
+Missions carry `expiresAt` (24 hours). TTL is not enabled on this table (the account's IAM policy denied `dynamodb:UpdateTimeToLive`), so the service filters expired items instead.
+
 ## Adding things (conventions for later tickets)
 
 - **Route**: add `routes/<feature>Routes.ts` exporting a factory that returns an `express.Router`, a matching `controllers/<feature>Controller.ts`, and register it in `routes/index.ts`. Put `deps.coordinatorOnly` on every Central Coordinator route. Validate every body and param with a zod schema in `utils/validation.ts` via `parseOrThrow`.

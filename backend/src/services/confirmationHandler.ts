@@ -14,11 +14,15 @@ import { buildConfirmationMessage } from './confirmationMessage';
 import type { BuiltMessage } from './confirmationMessage';
 import type { DeletionResult, DeletionService } from './deletionService';
 import type { Delivery, ParentNotifier, SecurityNotifier } from './notifiers';
+import type { VolunteerService } from './volunteerService';
 
 /** What happened to the confirmed annotated frame (kept 24 hours for the email link, ADR 0002). */
 export type ConfirmedFrameResult =
   | { status: 'kept'; linkExpiresInSeconds: number }
   | { status: 'failed'; error: string };
+
+/** Whether the volunteer response team got a mission for the confirmed Match Alert. */
+export type VolunteerDispatchResult = { status: 'dispatched'; missionId: string } | { status: 'failed'; error: string };
 
 /**
  * Result of every Confirmation output. Each channel is independent, so one failure never hides the others.
@@ -29,6 +33,8 @@ export interface ConfirmationOutcome {
   announcement: AnnouncementResult;
   confirmedFrame: ConfirmedFrameResult;
   deletion: DeletionResult;
+  /** Present when the volunteer response team is configured (tables.volunteers). */
+  volunteer?: VolunteerDispatchResult;
 }
 
 /**
@@ -65,6 +71,8 @@ export interface ConfirmationDeps {
   parent: ParentNotifier;
   announcements: AnnouncementService;
   deletion: DeletionService;
+  /** Optional volunteer response team: a confirmed match is dispatched to the volunteer app. */
+  volunteers?: VolunteerService;
   /** Ticket 11: records the outcome of each notification channel (channel and ok/skipped/error only). */
   audit?: AuditService;
   now?: () => Date;
@@ -73,6 +81,8 @@ export interface ConfirmationDeps {
 interface StoredAlertView {
   annotatedFrameKey: string;
   matchScore: number;
+  reasoning?: string;
+  attributes?: { name: string; expected: string; observed: string; match: boolean | 'unknown' }[];
   capturedAt?: string;
   location?: AlertLocation | null;
 }
@@ -145,7 +155,41 @@ export function createConfirmationHandler(deps: ConfirmationDeps): ConfirmationH
       { channel: 'announcement', outcome: o.announcement.status === 'ok' ? 'ok' : 'error', ...(o.announcement.status === 'failed' ? { errorCode: errorCode(o.announcement.error) } : {}) },
       { channel: 'confirmed_frame', outcome: o.confirmedFrame.status === 'kept' ? 'ok' : 'error', ...(o.confirmedFrame.status === 'failed' ? { errorCode: errorCode(o.confirmedFrame.error) } : {}) },
     ];
+    if (o.volunteer) {
+      rows.push({ channel: 'volunteer_mission', outcome: o.volunteer.status === 'dispatched' ? 'ok' : 'error', ...(o.volunteer.status === 'failed' ? { errorCode: errorCode(o.volunteer.error) } : {}) });
+    }
     await Promise.all(rows.map((details) => deps.audit?.record({ caseId, actor: 'system', action: 'notification_sent', details })));
+  }
+
+  /**
+   * Hands the confirmed match to the volunteer response team. The annotated frame is copied out of the
+   * Case prefix first, because the Case data is deleted right after this. Never throws: a failure is one
+   * more independent channel result.
+   */
+  async function dispatchVolunteers(c: Case, alert: StoredAlertView, alertId: string): Promise<VolunteerDispatchResult | undefined> {
+    if (!deps.volunteers) return undefined;
+    const zone = c.zone ? deps.zones.find((z) => z.id === c.zone) : undefined;
+    try {
+      const mission = await deps.volunteers.dispatch({
+        caseId: c.caseId,
+        alertId,
+        portfolio: c.portfolio,
+        zoneId: c.zone,
+        zoneLabel: zone?.label.en,
+        zoneLabelHi: zone?.label.hi,
+        lastSeen: c.lastSeen,
+        matchScore: alert.matchScore,
+        reasoning: alert.reasoning ?? '',
+        attributes: alert.attributes ?? [],
+        sourceFrameKey: alert.annotatedFrameKey,
+        location: alert.location ?? null,
+        capturedAt: alert.capturedAt,
+      });
+      return { status: 'dispatched', missionId: mission.missionId };
+    } catch (err) {
+      logger.error('volunteer dispatch failed', { caseId: c.caseId, alertId, error: describeError(err) });
+      return { status: 'failed', error: describeError(err) };
+    }
   }
 
   return {
@@ -175,12 +219,13 @@ export function createConfirmationHandler(deps: ConfirmationDeps): ConfirmationH
           confirmedFrame: { status: 'failed', error },
         };
       } else {
-        // 2. Frame copy and announcement in parallel.
-        const [confirmedFrame, announcement] = await Promise.all([
+        // 2. Frame copy, announcement and volunteer dispatch in parallel.
+        const [confirmedFrame, announcement, volunteer] = await Promise.all([
           copyFrame(caseId, alert.annotatedFrameKey),
           deps.announcements
             .announce({ portfolio: c.portfolio, zoneLabelHi: zone?.label.hi })
             .catch((err): AnnouncementResult => ({ status: 'failed', stage: 'compose', error: describeError(err) })),
+          dispatchVolunteers(c, alert, alertId),
         ]);
 
         // 3. Emails, independently. The link is only included when the frame was kept.
@@ -204,7 +249,7 @@ export function createConfirmationHandler(deps: ConfirmationDeps): ConfirmationH
           frameUrlSeconds: lifetime,
         });
         const [security, parent] = await Promise.all([sendSecurity(message), sendParent(c, message)]);
-        outcome = { emails: { security, parent }, announcement, confirmedFrame };
+        outcome = { emails: { security, parent }, announcement, confirmedFrame, ...(volunteer ? { volunteer } : {}) };
       }
 
       await auditNotifications(caseId, outcome);

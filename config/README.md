@@ -2,7 +2,7 @@
 
 JSON files read at startup by the backend (and later the worker). Invalid or missing keys stop the process with a clear message. Values below are defaults and are tunable without code changes (ADR 0003).
 
-- `aws.json`: resources created by ticket 01, plus `cognito.userPoolId` / `cognito.clientId` written by `scripts/setup-cognito.ps1`. Non-secret.
+- `aws.json`: resources created by ticket 01, plus `cognito.userPoolId` / `cognito.clientId` written by `scripts/setup-cognito.ps1`. Non-secret. `tables.volunteers` (optional) is the `pk`/`sk` table behind the volunteer response app (`volunteer-app/`); without it the volunteer routes are not mounted.
 - `detection.json`: detection and matching settings (below).
 - `zones.json`: Patrol Zones as the Parent sees them (ticket 04): `id`, `label.en`, `label.hi`, `center`, `bounds`. Served by `GET /api/zones` and used by `scripts/make-zone-qr.mjs`. The ids must match the zone ids in `simulation.json`. All backend access goes through the single `loadZones()` in `backend/src/utils/zones.ts`, so moving this data into `simulation.json` later is a one-function change.
 - `simulation.json`: added by ticket 05 (zones, waypoints, speed, orbit radius, camera).
