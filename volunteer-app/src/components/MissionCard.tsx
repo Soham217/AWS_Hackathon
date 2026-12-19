@@ -10,6 +10,12 @@ import { Txt } from './Text';
 /** One mission in a list: status, who the child may be, where, and who is already responding. */
 export function MissionCard({ mission, onPress, compact = false }: { mission: Mission; onPress: () => void; compact?: boolean }) {
   const claimed = mission.claimedBy;
+  const ended = mission.status === 'reunited' || mission.status === 'cancelled';
+  const age = mission.child.portfolio.approximateAge;
+  const firstClothing = mission.child.portfolio.clothing[0];
+  const shortLine = `${age ? age.replace(/^about\s+/i, '').replace(/\s*years?/i, 'y') : 'Child'}${
+    firstClothing ? ` · ${firstClothing.colour ? `${firstClothing.colour} ` : ''}${firstClothing.item}` : ''
+  }`;
   return (
     <PressableScale
       onPress={onPress}
@@ -55,8 +61,8 @@ export function MissionCard({ mission, onPress, compact = false }: { mission: Mi
           <Icon name="heart" size={compact ? 16 : 18} color={colors.accent} strokeWidth={1.8} />
         </View>
         <View style={{ flex: 1, gap: 1 }}>
-          <Txt variant={compact ? 'title' : 'h3'} numberOfLines={1}>
-            {childHeadline(mission.child.portfolio)}
+          <Txt variant={compact ? 'title' : 'h3'} numberOfLines={compact ? 1 : 2}>
+            {compact ? shortLine : childHeadline(mission.child.portfolio)}
           </Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Icon name="mapPin" size={12} color={colors.muted} strokeWidth={2} />
@@ -76,10 +82,11 @@ export function MissionCard({ mission, onPress, compact = false }: { mission: Mi
       {claimed ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 9 }}>
           <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.mintSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="user" size={11} color={colors.mint} strokeWidth={2.2} />
+            <Icon name={ended ? 'check' : 'user'} size={11} color={colors.mint} strokeWidth={2.4} />
           </View>
           <Txt variant="tiny" color={colors.muted}>
-            <Txt variant="tiny" style={{ fontFamily: fonts.bodyBold, color: colors.inkMuted }}>{claimed.name}</Txt> is responding
+            <Txt variant="tiny" style={{ fontFamily: fonts.bodyBold, color: colors.inkMuted }}>{claimed.name}</Txt>
+            {ended ? (mission.status === 'reunited' ? ' reunited the child' : ' · mission cancelled') : ' is responding'}
           </Txt>
           <View style={{ flex: 1 }} />
           <Icon name="chevronRight" size={14} color={colors.mutedLight} />

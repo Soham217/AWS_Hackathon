@@ -8,7 +8,7 @@ import { Txt } from '../components/Text';
 import { useRouter } from '../navigation/routerContext';
 import type { Route } from '../navigation/routerContext';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii } from '../theme';
+import { colors, fonts, layout, radii } from '../theme';
 import { childHeadline, clockTime } from '../utils/format';
 
 function duration(from: string, to?: string): string {
@@ -25,9 +25,10 @@ export function CompleteScreen({ route }: { route: Extract<Route, { name: 'compl
   const mission = missionById(id);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ink, paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 20), paddingHorizontal: 24 }}>
+    <View style={{ flex: 1, backgroundColor: colors.ink, paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 20) }}>
       <StatusBar style="light" />
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', paddingHorizontal: 24 }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         <View style={{ width: 132, height: 132, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ position: 'absolute', width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(15,169,126,0.13)' }} />
           <View style={{ position: 'absolute', width: 96, height: 96, borderRadius: 48, backgroundColor: 'rgba(15,169,126,0.2)' }} />
@@ -76,6 +77,7 @@ export function CompleteScreen({ route }: { route: Extract<Route, { name: 'compl
         >
           <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: 'rgba(255,255,255,0.6)' }}>View my missions</Txt>
         </Button>
+        </View>
       </View>
     </View>
   );

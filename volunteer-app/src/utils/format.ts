@@ -40,15 +40,18 @@ export function shortDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-/** "red puffer jacket, blue jeans" from a Portfolio, at most two items. */
+/** "red puffer jacket, blue jeans" from a Portfolio's clothing. */
 export function clothingSummary(clothing: { item: string; colour: string | null }[]): string {
-  const parts = clothing.slice(0, 2).map((c) => (c.colour ? `${c.colour} ${c.item}` : c.item));
-  return parts.join(', ');
+  return clothing.map((c) => (c.colour ? `${c.colour} ${c.item}` : c.item)).join(', ');
 }
 
-export function childHeadline(portfolio: { approximateAge: string | null; clothing: { item: string; colour: string | null }[] }): string {
+/** "About 7 years · red puffer jacket, blue jeans". `maxClothing` keeps compact cards short. */
+export function childHeadline(
+  portfolio: { approximateAge: string | null; clothing: { item: string; colour: string | null }[] },
+  maxClothing = 2,
+): string {
   const age = portfolio.approximateAge ? `About ${portfolio.approximateAge.replace(/^about\s+/i, '')}` : 'Child';
-  const clothes = clothingSummary(portfolio.clothing);
+  const clothes = clothingSummary(portfolio.clothing.slice(0, maxClothing));
   return clothes ? `${age} · ${clothes}` : age;
 }
 

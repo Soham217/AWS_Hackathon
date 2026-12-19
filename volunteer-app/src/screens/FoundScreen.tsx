@@ -1,18 +1,18 @@
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { Chip, Field } from '../components/Field';
-import { ErrorBanner } from '../components/Feedback';
+import { ErrorBanner, EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Card, Header } from '../components/Layout';
 import { Txt } from '../components/Text';
 import { useRouter } from '../navigation/routerContext';
 import type { Route } from '../navigation/routerContext';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii } from '../theme';
+import { colors, fonts, layout, radii } from '../theme';
 import { childHeadline } from '../utils/format';
 
 const CONDITIONS = ['Safe and well', 'Scared but safe', 'Needs first aid', 'Injured'] as const;
@@ -26,6 +26,7 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
   const [condition, setCondition] = useState<string>(CONDITIONS[0]);
   const [note, setNote] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(mission?.location ? { lat: mission.location.lat, lng: mission.location.lng } : mission?.child.lastSeen ?? null);
+  const [coordsSource, setCoordsSource] = useState<'estimate' | 'gps'>('estimate');
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,9 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
       <View style={{ flex: 1, backgroundColor: colors.paper, paddingTop: insets.top + 10, paddingHorizontal: 20 }}>
         <StatusBar style="dark" />
         <Header onBack={back} title="Report found" />
-        <Txt variant="small" color={colors.muted} style={{ marginTop: 30 }}>This mission is no longer available.</Txt>
+        <Card style={{ marginTop: 24 }}>
+          <EmptyState icon="search" title="This mission is no longer available" body="The coordinator may have cancelled it, or another responder finished it." actionLabel="Go back" onAction={back} />
+        </Card>
       </View>
     );
   }
@@ -51,6 +54,7 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       setCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
+      setCoordsSource('gps');
     } catch {
       setError('Could not read your location. You can still notify without it.');
     } finally {
@@ -76,10 +80,11 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
       <StatusBar style="dark" />
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
         <Header onBack={back} title="Report found" subtitle="This goes straight to the coordinator" />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={{ alignItems: 'center', paddingVertical: 10 }}>
           <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: colors.mintSoft, alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' }}>
@@ -127,7 +132,7 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
                 <Icon name="mapPin" size={16} color={coords ? colors.mint : colors.muted} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
-                <Txt variant="small" style={{ fontFamily: fonts.bodySemi }}>{coords ? 'Position ready' : 'No position yet'}</Txt>
+                <Txt variant="small" style={{ fontFamily: fonts.bodySemi }}>{coords ? (coordsSource === 'gps' ? 'GPS position ready' : 'Drone estimate attached') : 'No position yet'}</Txt>
                 <Txt variant="tiny" color={colors.muted}>{coords ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : 'The coordinator can still follow your note'}</Txt>
               </View>
               <Button label={coords ? 'Update' : 'Use GPS'} variant="secondary" size="sm" fullWidth={false} loading={locating} onPress={() => void shareLocation()} />
@@ -144,6 +149,7 @@ export function FoundScreen({ route }: { route: Extract<Route, { name: 'found' }
 
         <Button label="Notify coordinator" variant="accent" size="lg" icon="send" loading={busy} onPress={() => void submit()} />
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

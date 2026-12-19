@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { View } from 'react-native';
 import type { LatLng, Zone } from '../types';
@@ -41,10 +42,11 @@ export function VenueMap({
   zoneId?: string;
 }) {
   const width = 340;
+  const [measuredWidth, setMeasuredWidth] = useState(width);
   const pad = 26;
   const box = bounds(zones);
   const project = (p: LatLng) => ({
-    x: pad + ((p.lng - box.west) / (box.east - box.west)) * (width - pad * 2),
+    x: pad + ((p.lng - box.west) / (box.east - box.west)) * (measuredWidth - pad * 2),
     y: pad + ((box.north - p.lat) / (box.north - box.south)) * (height - pad * 2),
   });
   const f = focus ? project(focus) : null;
@@ -54,14 +56,20 @@ export function VenueMap({
   const mOffset = f && m && Math.hypot(f.x - m.x, f.y - m.y) < 16 ? { x: m.x + 13, y: m.y - 13 } : m;
 
   return (
-    <View style={{ borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#EEF0E7' }}>
-      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+    <View
+      style={{ borderRadius: radii.xl, overflow: 'hidden', backgroundColor: '#EEF0E7' }}
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (w > 0 && w !== measuredWidth) setMeasuredWidth(w);
+      }}
+    >
+      <Svg width="100%" height={height} viewBox={`0 0 ${measuredWidth} ${height}`}>
         {/* grid */}
         {Array.from({ length: 9 }, (_, i) => (
-          <Line key={`v${i}`} x1={(width / 8) * i} y1={0} x2={(width / 8) * i} y2={height} stroke={colors.ink} strokeOpacity={0.04} strokeWidth={1} />
+          <Line key={`v${i}`} x1={(measuredWidth / 8) * i} y1={0} x2={(measuredWidth / 8) * i} y2={height} stroke={colors.ink} strokeOpacity={0.04} strokeWidth={1} />
         ))}
         {Array.from({ length: 6 }, (_, i) => (
-          <Line key={`h${i}`} x1={0} y1={(height / 5) * i} x2={width} y2={(height / 5) * i} stroke={colors.ink} strokeOpacity={0.04} strokeWidth={1} />
+          <Line key={`h${i}`} x1={0} y1={(height / 5) * i} x2={measuredWidth} y2={(height / 5) * i} stroke={colors.ink} strokeOpacity={0.04} strokeWidth={1} />
         ))}
 
         {zones.map((z) => {

@@ -1,59 +1,9 @@
 import type { ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radii, shadow, spacing } from '../theme';
 import { IconButton } from './Button';
 import { Txt } from './Text';
-
-export function Screen({
-  children,
-  background = colors.paper,
-  scroll = false,
-  padded = true,
-  bottomInset = true,
-  style,
-  contentContainerStyle,
-  refreshControl,
-}: {
-  children: ReactNode;
-  background?: string;
-  scroll?: boolean;
-  padded?: boolean;
-  bottomInset?: boolean;
-  style?: StyleProp<ViewStyle>;
-  contentContainerStyle?: StyleProp<ViewStyle>;
-  refreshControl?: ReactNode;
-}) {
-  const insets = useSafeAreaInsets();
-  const padding = {
-    paddingTop: insets.top,
-    paddingBottom: bottomInset ? Math.max(insets.bottom, 10) : 0,
-    backgroundColor: background,
-    flex: 1,
-  };
-  if (scroll) {
-    return (
-      <View style={[padding, style]}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            { padding: padded ? spacing.xl : 0, paddingBottom: 40 },
-            contentContainerStyle,
-          ]}
-          refreshControl={refreshControl as never}
-        >
-          {children}
-        </ScrollView>
-      </View>
-    );
-  }
-  return (
-    <View style={[padding, padded ? { paddingHorizontal: spacing.xl } : null, style]}>
-      {children}
-    </View>
-  );
-}
 
 export function Header({
   title,
@@ -78,7 +28,7 @@ export function Header({
         backgroundColor: transparent ? 'transparent' : undefined,
       }}
     >
-      {onBack ? <IconButton icon="chevronLeft" onPress={onBack} /> : null}
+      {onBack ? <IconButton icon="chevronLeft" onPress={onBack} label="Go back" /> : null}
       <View style={{ flex: 1 }}>
         {title ? (
           <Txt variant="h3" numberOfLines={1}>

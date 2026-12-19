@@ -37,7 +37,7 @@ function Root() {
 }
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
@@ -46,7 +46,7 @@ export default function App() {
     SpaceGrotesk_600SemiBold,
     SpaceGrotesk_700Bold,
   });
-  if (!fontsLoaded) return <Splash />;
+  if (!fontsLoaded && !fontError) return <Splash />;
   return (
     <SafeAreaProvider>
       <AppProvider>

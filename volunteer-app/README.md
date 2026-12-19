@@ -7,6 +7,16 @@ route, on scene, searching, child found, reunification and handover.
 Built with Expo (React Native + TypeScript). It runs on Android/iOS through Expo Go or a development build,
 and in a browser through React Native Web.
 
+## Screens
+
+| Join | Respond |
+| --- | --- |
+| <img src="docs/join.jpg" width="230" alt="Join screen with the venue code" /> | <img src="docs/home.jpg" width="230" alt="Responder home with an active mission" /> |
+| **Mission** | **Report found** |
+| <img src="docs/mission.jpg" width="230" alt="Mission detail with child information and evidence" /> | <img src="docs/found.jpg" width="230" alt="Report found with condition, note and location" /> |
+| **Reunification** | **Complete** |
+| <img src="docs/reunite.jpg" width="230" alt="Reunification point and handover checklist" /> | <img src="docs/complete.jpg" width="230" alt="Reunited summary" /> |
+
 ## Flow
 
 | Screen | What happens |
@@ -36,13 +46,14 @@ Volunteer app:
 ```powershell
 cd volunteer-app
 npm install
-$env:EXPO_PUBLIC_API_URL = 'http://localhost:3001'
-$env:EXPO_PUBLIC_VOLUNTEER_ACCESS_CODE = 'safehaven-demo'
+Copy-Item .env.example .env.local    # API URL + demo venue code (non-secret)
 npm run web                        # or: npm start, then scan the QR with Expo Go
 ```
 
 On a phone, `localhost` is the phone itself: set `EXPO_PUBLIC_API_URL` (or the field under the venue code) to
 the laptop's Wi-Fi address, for example `http://192.168.1.20:3001`, and allow port 3001 through the firewall.
+The backend allows `http://localhost:5173` and `http://localhost:8081` by default; add your origin with
+the `CORS_ORIGINS` environment variable if you serve the web build elsewhere.
 
 ### Demo without a live Match Alert
 
@@ -80,7 +91,8 @@ npx expo export --platform web
 ```
 
 The backend volunteer API is covered by `backend/test/volunteers.test.ts` (service against real DynamoDB
-and S3) and `backend/test/volunteers.api.test.ts` (HTTP routes).
+and S3), `backend/test/volunteers.api.test.ts` (HTTP routes) and `backend/test/unit/confirmationVolunteer.test.ts`
+(the Confirmation → mission dispatch hook).
 
 ## Known limits
 

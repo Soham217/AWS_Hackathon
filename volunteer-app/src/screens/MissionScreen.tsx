@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, ScrollView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
 import { LiveDot, STATUS_META, StatusPill } from '../components/Badge';
 import { Button } from '../components/Button';
-import { ErrorBanner } from '../components/Feedback';
+import { ErrorBanner, EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { Card, Divider, Header, SectionTitle } from '../components/Layout';
@@ -15,7 +15,7 @@ import { VenueMap } from '../components/VenueMap';
 import { useRouter } from '../navigation/routerContext';
 import type { Route } from '../navigation/routerContext';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii, shadow } from '../theme';
+import { colors, fonts, layout, radii, shadow } from '../theme';
 import type { Mission, MissionStatus } from '../types';
 import { clockTime, distanceMeters, mapsUrl, shortDistance, timeAgo } from '../utils/format';
 
@@ -94,6 +94,7 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
   const mission = missionById(id);
   const [frameUrl, setFrameUrl] = useState(mission?.frameUrl);
   const [frameBroken, setFrameBroken] = useState(false);
+  const [frameLoaded, setFrameLoaded] = useState(false);
 
   useEffect(() => {
     if (!frameUrl && mission?.frameUrl) setFrameUrl(mission.frameUrl);
@@ -105,12 +106,15 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         <StatusBar style="dark" />
         <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 20 }}>
           <Header onBack={back} title="Mission" />
-          <View style={{ marginTop: 40, alignItems: 'center', gap: 10 }}>
-            <Icon name="search" size={30} color={colors.muted} />
-            <Txt variant="h3">This mission is no longer on the board</Txt>
-            <Txt variant="small" color={colors.muted} align="center">It may have been completed or cancelled by the coordinator.</Txt>
-            <Button label="Back to missions" variant="secondary" size="sm" onPress={back} fullWidth={false} style={{ marginTop: 8 }} />
-          </View>
+          <Card style={{ marginTop: 24 }}>
+            <EmptyState
+              icon="search"
+              title="This mission is no longer on the board"
+              body="It may have been completed or cancelled by the coordinator."
+              actionLabel="Back to missions"
+              onAction={back}
+            />
+          </Card>
         </View>
       </View>
     );
@@ -164,7 +168,7 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
       <StatusBar style="dark" />
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
         <Header
           onBack={back}
           title="Mission"
@@ -173,7 +177,7 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 24, gap: 14 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 24, gap: 14, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         {error ? <ErrorBanner message={error} /> : null}
 
         {/* Match summary */}
@@ -198,16 +202,31 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         <Card padded={false} style={{ overflow: 'hidden' }}>
           {frameUrl && !frameBroken ? (
             <View>
-              <Image source={{ uri: frameUrl }} style={{ width: '100%', height: 168, backgroundColor: colors.paperDim }} resizeMode="cover" onError={() => setFrameBroken(true)} />
+              <Image
+                source={{ uri: frameUrl }}
+                style={{ width: '100%', height: 168, backgroundColor: colors.paperDim }}
+                resizeMode="cover"
+                onLoadEnd={() => setFrameLoaded(true)}
+                onError={() => setFrameBroken(true)}
+              />
+              {!frameLoaded ? (
+                <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 168, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <ActivityIndicator color={colors.muted} />
+                  <Txt variant="tiny" color={colors.muted}>Loading the drone frame…</Txt>
+                </View>
+              ) : null}
               <View style={{ position: 'absolute', left: 12, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(12,26,20,0.72)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.pill }}>
                 <Icon name="camera" size={11} color={colors.white} strokeWidth={2} />
                 <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 10.5, color: colors.white }}>Drone match frame</Txt>
               </View>
             </View>
           ) : (
-            <View style={{ height: 92, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+            <View style={{ height: 104, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', gap: 5, overflow: 'hidden' }}>
+              <View style={{ position: 'absolute', width: 190, height: 190, borderRadius: 95, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)' }} />
+              <View style={{ position: 'absolute', width: 124, height: 124, borderRadius: 62, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)' }} />
+              <View style={{ position: 'absolute', width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,107,61,0.10)' }} />
               <Icon name="heart" size={22} color={colors.accent} strokeWidth={1.8} />
-              <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>No frame attached</Txt>
+              <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>No drone frame attached</Txt>
             </View>
           )}
           <View style={{ padding: 18, gap: 10 }}>
@@ -340,8 +359,9 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
       </ScrollView>
 
       {/* Footer action */}
-      <View style={[{ borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card, paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) }, shadow.card]}>
-        {mission.status === 'reunited' || mission.status === 'cancelled' ? (
+      <View style={[{ borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }, shadow.card]}>
+        <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) }}>
+          {mission.status === 'reunited' || mission.status === 'cancelled' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12 }}>
             <Icon name={mission.status === 'reunited' ? 'badge' : 'x'} size={18} color={mission.status === 'reunited' ? colors.mint : colors.muted} />
             <Txt variant="title" color={mission.status === 'reunited' ? colors.mint : colors.muted}>
@@ -374,6 +394,7 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         ) : (
           <Txt variant="small" color={colors.muted} align="center" style={{ paddingVertical: 12 }}>No action needed right now.</Txt>
         )}
+        </View>
       </View>
     </View>
   );

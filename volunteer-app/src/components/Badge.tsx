@@ -36,26 +36,6 @@ export function StatusPill({ status, compact = false }: { status: MissionStatus;
   );
 }
 
-export function Badge({
-  label,
-  color = colors.inkMuted,
-  background = colors.paperDim,
-  icon,
-}: {
-  label: string;
-  color?: string;
-  background?: string;
-  icon?: string;
-}) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: background, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.pill }}>
-      {icon ? <Txt style={{ fontSize: 10 }}>{icon}</Txt> : null}
-      <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 11, color }}>{label}</Txt>
-    </View>
-  );
-}
-
-/** A pulsing dot for live states (polling, dispatch listening). */
 export function LiveDot({ color = colors.mint, size = 8 }: { color?: string; size?: number }) {
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {

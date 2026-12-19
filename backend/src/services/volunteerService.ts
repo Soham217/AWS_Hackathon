@@ -162,6 +162,84 @@ export function isActive(status: MissionStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
 
+/** Canned children for the console's demo dispatch, so a board with several demos does not look cloned. */
+const DEMO_CHILDREN: {
+  portfolio: Portfolio;
+  matchScore: number;
+  attributes: VolunteerMission['attributes'];
+}[] = [
+  {
+    portfolio: {
+      language: 'en',
+      clothing: [
+        { item: 'puffer jacket', colour: 'red' },
+        { item: 'jeans', colour: 'blue' },
+        { item: 'sneakers', colour: 'white' },
+      ],
+      jacketColour: 'red',
+      backpack: { present: true, colour: 'yellow' },
+      heightCue: 'about 4 feet',
+      approximateAge: '7 years',
+      hair: 'black',
+      otherDetails: ['holds a small toy elephant'],
+      originalText:
+        'Demo child: about 7 years old, red puffer jacket, blue jeans, white sneakers, black hair, yellow backpack and a small toy elephant.',
+    },
+    matchScore: 91,
+    attributes: [
+      { name: 'jacket', expected: 'red puffer jacket', observed: 'red puffer jacket', match: true },
+      { name: 'backpack', expected: 'yellow', observed: 'yellow', match: true },
+      { name: 'age', expected: '7 years', observed: 'about 7', match: true },
+    ],
+  },
+  {
+    portfolio: {
+      language: 'hi',
+      clothing: [
+        { item: 'raincoat', colour: 'green' },
+        { item: 'trousers', colour: 'grey' },
+        { item: 'boots', colour: 'red' },
+      ],
+      jacketColour: 'green',
+      backpack: { present: false, colour: null },
+      heightCue: 'comes up to an adult’s waist',
+      approximateAge: '5 years',
+      hair: 'brown curls',
+      otherDetails: ['holds a stuffed rabbit', 'speaks Hindi'],
+      originalText: 'Demo child: about 5 years old, green raincoat, grey trousers, red boots, brown curly hair, carrying a stuffed rabbit.',
+    },
+    matchScore: 86,
+    attributes: [
+      { name: 'coat', expected: 'green raincoat', observed: 'green raincoat', match: true },
+      { name: 'boots', expected: 'red', observed: 'red', match: true },
+      { name: 'hair', expected: 'brown curls', observed: 'curly brown', match: true },
+    ],
+  },
+  {
+    portfolio: {
+      language: 'en',
+      clothing: [
+        { item: 'hoodie', colour: 'navy' },
+        { item: 'shorts', colour: 'black' },
+        { item: 'glasses', colour: null },
+      ],
+      jacketColour: 'navy',
+      backpack: { present: true, colour: 'blue' },
+      heightCue: 'about 4 and a half feet',
+      approximateAge: '9 years',
+      hair: 'short',
+      otherDetails: ['wears glasses', 'orange cap'],
+      originalText: 'Demo child: about 9 years old, navy hoodie, black shorts, blue backpack, glasses and an orange cap.',
+    },
+    matchScore: 88,
+    attributes: [
+      { name: 'hoodie', expected: 'navy', observed: 'navy hoodie', match: true },
+      { name: 'backpack', expected: 'blue', observed: 'blue', match: true },
+      { name: 'glasses', expected: 'yes', observed: 'yes', match: true },
+    ],
+  },
+];
+
 /** The volunteer identity is the SHA-256 of the bearer token: only the hash is ever stored. */
 export function tokenId(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -353,22 +431,7 @@ export function createVolunteerService(deps: {
       const missionId = crypto.randomUUID();
       const at = nowIso();
       const center = input.center ?? { lat: 26.9124, lng: 75.7873 };
-      const portfolio: Portfolio = {
-        language: 'en',
-        clothing: [
-          { item: 'puffer jacket', colour: 'red' },
-          { item: 'jeans', colour: 'blue' },
-          { item: 'sneakers', colour: 'white' },
-        ],
-        jacketColour: 'red',
-        backpack: { present: true, colour: 'yellow' },
-        heightCue: 'about 4 feet',
-        approximateAge: '7 years',
-        hair: 'black',
-        otherDetails: ['holds a small toy elephant', 'yellow backpack'],
-        originalText:
-          'Demo child: about 7 years old, red puffer jacket, blue jeans, white sneakers, black hair, yellow backpack and a small toy elephant.',
-      };
+      const demo = DEMO_CHILDREN[Math.floor(Math.random() * DEMO_CHILDREN.length)];
       const mission: VolunteerMission = {
         missionId,
         caseId: 'demo-case',
@@ -377,20 +440,16 @@ export function createVolunteerService(deps: {
         createdAt: at,
         updatedAt: at,
         child: {
-          portfolio,
+          portfolio: demo.portfolio,
           zoneId: input.zoneId ?? 'main-gate',
           zoneLabel: input.zoneLabel ?? 'Main Gate',
           zoneLabelHi: input.zoneLabelHi ?? 'मुख्य द्वार',
           lastSeen: center,
         },
-        matchScore: 91,
+        matchScore: demo.matchScore,
         reasoning:
-          'Demo mission seeded from the console: the red puffer jacket, yellow backpack and approximate age match the Portfolio. Not a real model score.',
-        attributes: [
-          { name: 'jacket', expected: 'red puffer jacket', observed: 'red puffer jacket', match: true },
-          { name: 'backpack', expected: 'yellow', observed: 'yellow', match: true },
-          { name: 'age', expected: '7 years', observed: 'about 7', match: true },
-        ],
+          'Demo mission seeded from the console: the clothing, backpack and approximate age match the Portfolio. Not a real model score.',
+        attributes: demo.attributes,
         location: {
           lat: center.lat,
           lng: center.lng,

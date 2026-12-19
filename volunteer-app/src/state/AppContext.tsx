@@ -22,6 +22,7 @@ interface AppContextValue {
   venue: Venue | null;
   apiUrl: string;
   syncing: boolean;
+  refreshing: boolean;
   online: boolean;
   syncError: string | null;
   lastSyncAt: number | null;
@@ -30,7 +31,7 @@ interface AppContextValue {
   dismissToast: () => void;
   join: (input: { name: string; phone: string; role: VolunteerRole; accessCode: string }) => Promise<void>;
   signOut: (message?: string) => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (manual?: boolean) => Promise<void>;
   loadHistory: () => Promise<void>;
   claim: (missionId: string) => Promise<Mission>;
   advance: (missionId: string, status: MissionStatus, opts?: { note?: string; location?: { lat: number; lng: number } }) => Promise<Mission>;
@@ -61,6 +62,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [venue, setVenue] = useState<Venue | null>(null);
   const [apiUrl, setApiUrlState] = useState(defaultApiUrl());
   const [syncing, setSyncing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [online, setOnline] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
@@ -70,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sessionRef = useRef<Session | null>(null);
   const apiUrlRef = useRef(apiUrl);
   const seenRef = useRef<Set<string> | null>(null);
+  const requestSeq = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   sessionRef.current = session;
@@ -114,16 +117,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [signOut],
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     const current = sessionRef.current;
     if (!current) return;
     const api = createApi(apiUrlRef.current, current.token);
-    setSyncing(true);
+    const seq = ++requestSeq.current;
+    if (manual) setRefreshing(true);
+    else setSyncing(true);
     try {
       const [{ missions: nextMissions }, nextVenue] = await Promise.all([
         api.missions(),
         venue ? Promise.resolve(venue) : api.venue().catch(() => null),
       ]);
+      // A slower older request must not overwrite the result of a newer one.
+      if (seq !== requestSeq.current) return;
       setMissions(nextMissions);
       if (nextVenue) setVenue(nextVenue);
       setOnline(true);
@@ -148,7 +155,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setOnline(false);
       setSyncError(messageOf(err));
     } finally {
-      setSyncing(false);
+      if (manual) setRefreshing(false);
+      else setSyncing(false);
     }
   }, [venue, handleAuthError]);
 
@@ -181,6 +189,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const timer = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(timer);
   }, [session, appActive, refresh]);
+
+  // Refresh the responder profile once per token (availability changed on another device, or the
+  // app restarted before the last preference was persisted).
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { volunteer } = await createApi(apiUrlRef.current, session.token).me();
+        if (cancelled) return;
+        setSession((current) => {
+          if (!current) return current;
+          const next = { ...current, volunteer };
+          void setItem(STORAGE_KEYS.session, JSON.stringify(next));
+          return next;
+        });
+      } catch (err) {
+        await handleAuthError(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only when the token changes: a profile update must not re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.token, handleAuthError]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setAppActive(state === 'active'));
@@ -215,25 +249,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claim = useCallback(
     async (missionId: string) => {
       const current = sessionRef.current!;
-      const { mission } = await createApi(apiUrlRef.current, current.token).claim(missionId);
-      setMissions((list) => list.map((m) => (m.missionId === mission.missionId ? mission : m)));
-      showToast('Mission accepted. The team can see you are responding.', 'success');
-      return mission;
+      try {
+        const { mission } = await createApi(apiUrlRef.current, current.token).claim(missionId);
+        setMissions((list) => list.map((m) => (m.missionId === mission.missionId ? mission : m)));
+        showToast('Mission accepted. The team can see you are responding.', 'success');
+        return mission;
+      } catch (err) {
+        if (await handleAuthError(err)) throw new Error('Your responder session expired. Join again.');
+        throw err;
+      }
     },
-    [showToast],
+    [showToast, handleAuthError],
   );
 
   const advance = useCallback(
     async (missionId: string, status: MissionStatus, opts?: { note?: string; location?: { lat: number; lng: number } }) => {
       const current = sessionRef.current!;
-      const { mission } = await createApi(apiUrlRef.current, current.token).advance(missionId, status, opts);
-      setMissions((list) => list.map((m) => (m.missionId === mission.missionId ? mission : m)));
-      if (mission.status === 'reunited' || mission.status === 'cancelled') {
-        setHistory((list) => [mission, ...list.filter((m) => m.missionId !== mission.missionId)]);
+      try {
+        const { mission } = await createApi(apiUrlRef.current, current.token).advance(missionId, status, opts);
+        setMissions((list) => list.map((m) => (m.missionId === mission.missionId ? mission : m)));
+        if (mission.status === 'reunited' || mission.status === 'cancelled') {
+          setHistory((list) => [mission, ...list.filter((m) => m.missionId !== mission.missionId)]);
+        }
+        return mission;
+      } catch (err) {
+        if (await handleAuthError(err)) throw new Error('Your responder session expired. Join again.');
+        throw err;
       }
-      return mission;
     },
-    [],
+    [handleAuthError],
   );
 
   const setAvailability = useCallback(async (availability: VolunteerAvailability) => {
@@ -271,6 +315,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         venue,
         apiUrl,
         syncing,
+        refreshing,
         online,
         syncError,
         lastSyncAt,

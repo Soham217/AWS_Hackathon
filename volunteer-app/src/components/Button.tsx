@@ -1,4 +1,4 @@
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { colors, fonts, radii } from '../theme';
@@ -102,6 +102,7 @@ export function IconButton({
   background = colors.card,
   size = 42,
   border = true,
+  label,
 }: {
   icon: IconName;
   onPress?: () => void;
@@ -109,11 +110,13 @@ export function IconButton({
   background?: string;
   size?: number;
   border?: boolean;
+  label?: string;
 }) {
   return (
     <PressableScale
       onPress={onPress}
       haptic="light"
+      accessibilityLabel={label}
       style={{
         width: size,
         height: size,
@@ -128,8 +131,4 @@ export function IconButton({
       <Icon name={icon} size={20} color={color} strokeWidth={2} />
     </PressableScale>
   );
-}
-
-export function Dot({ color = colors.mint, size = 8 }: { color?: string; size?: number }) {
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
 }

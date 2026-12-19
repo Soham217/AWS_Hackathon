@@ -1,25 +1,25 @@
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
 import { Button, IconButton } from '../components/Button';
-import { Field, Segmented } from '../components/Field';
+import { Field } from '../components/Field';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { Card, Divider } from '../components/Layout';
 import { PressableScale } from '../components/PressableScale';
 import { Txt } from '../components/Text';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii } from '../theme';
+import { colors, fonts, layout, radii } from '../theme';
 import type { VolunteerAvailability } from '../types';
 import { TAB_BAR_SPACE } from './TabShell';
 
 const ROLE_LABEL = { volunteer: 'General responder', security: 'Security', medic: 'Medic' } as const;
 const AVAILABILITY: { value: VolunteerAvailability; label: string; hint: string }[] = [
-  { value: 'available', label: 'On duty', hint: 'You receive every new match.' },
-  { value: 'busy', label: 'Busy', hint: 'Finish your current mission first.' },
-  { value: 'off', label: 'Off duty', hint: 'No dispatch until you switch back.' },
+  { value: 'available', label: 'On duty', hint: 'You are shown as ready on the response board.' },
+  { value: 'busy', label: 'Busy', hint: 'You are marked busy while you handle a mission.' },
+  { value: 'off', label: 'Off duty', hint: 'You leave the on-duty count until you switch back.' },
 ];
 
 function Row({ icon, title, subtitle, onPress, right, danger }: { icon: IconName; title: string; subtitle?: string; onPress?: () => void; right?: React.ReactNode; danger?: boolean }) {
@@ -40,32 +40,45 @@ function Row({ icon, title, subtitle, onPress, right, danger }: { icon: IconName
 }
 
 export function ProfileScreen() {
-  const { session, apiUrl, setApiUrl, setAvailability, signOut, history } = useApp();
+  const { session, apiUrl, setApiUrl, setAvailability, signOut, history, loadHistory } = useApp();
   const insets = useSafeAreaInsets();
-  const me = session!.volunteer;
+  if (!session) return null;
+  const me = session.volunteer;
   const [serverOpen, setServerOpen] = useState(false);
   const [serverDraft, setServerDraft] = useState(apiUrl);
   const [confirmingOut, setConfirmingOut] = useState(false);
 
-  const availability = AVAILABILITY.find((a) => a.value === me.availability) ?? AVAILABILITY[0];
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
   const responded = history.filter((m) => m.status === 'reunited').length;
 
   return (
     <View style={{ flex: 1 }}>
       <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: TAB_BAR_SPACE + 18 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: TAB_BAR_SPACE + 18, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         <Txt variant="h1">Profile</Txt>
         <Txt variant="small" color={colors.muted} style={{ marginTop: 3 }}>Your responder identity and preferences.</Txt>
 
         <Card style={{ marginTop: 18, gap: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            <Avatar name={me.name} size={58} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt variant="h2">{me.name}</Txt>
-              <Txt variant="small" color={colors.muted}>{ROLE_LABEL[me.role]} · {me.phone}</Txt>
+            <Avatar name={me.name} size={54} />
+            <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+              <Txt variant="h2" numberOfLines={1}>{me.name}</Txt>
+              <Txt variant="small" color={colors.muted} numberOfLines={1}>{ROLE_LABEL[me.role]}</Txt>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                <Icon name="phone" size={11} color={colors.mutedLight} />
+                <Txt variant="tiny" color={colors.muted} numberOfLines={1}>{me.phone}</Txt>
+              </View>
             </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
             <View style={{ backgroundColor: colors.mintSoft, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.pill }}>
-              <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10.5, color: colors.mint }}>ID {me.volunteerId.slice(0, 5).toUpperCase()}</Txt>
+              <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10, color: colors.mint, letterSpacing: 0.3 }}>ID {me.volunteerId.slice(0, 5).toUpperCase()}</Txt>
+            </View>
+            <View style={{ backgroundColor: colors.paperDim, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radii.pill }}>
+              <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 10, color: colors.muted }}>SINCE {new Date(me.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toUpperCase()}</Txt>
             </View>
           </View>
           <Divider />
@@ -82,9 +95,40 @@ export function ProfileScreen() {
         </Card>
 
         <Txt variant="label" color={colors.muted} style={{ marginTop: 24, marginBottom: 10 }}>Availability</Txt>
-        <Card style={{ gap: 10 }}>
-          <Segmented options={AVAILABILITY.map((a) => ({ value: a.value, label: a.label }))} value={me.availability} onChange={(v) => void setAvailability(v)} />
-          <Txt variant="small" color={colors.muted}>{availability.hint}</Txt>
+        <Card padded={false} style={{ paddingHorizontal: 16 }}>
+          {AVAILABILITY.map((option, i) => {
+            const selected = option.value === me.availability;
+            return (
+              <View key={option.value}>
+                <PressableScale onPress={() => void setAvailability(option.value)} scaleTo={0.99} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 }}>
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      borderWidth: 2,
+                      borderColor: selected ? colors.mint : colors.lineStrong,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: colors.card,
+                    }}
+                  >
+                    {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.mint }} /> : null}
+                  </View>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Txt variant="title">{option.label}</Txt>
+                    <Txt variant="tiny" color={colors.muted}>{option.hint}</Txt>
+                  </View>
+                  {selected ? (
+                    <View style={{ backgroundColor: colors.mintSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill }}>
+                      <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 9.5, color: colors.mint, letterSpacing: 0.4 }}>CURRENT</Txt>
+                    </View>
+                  ) : null}
+                </PressableScale>
+                {i < AVAILABILITY.length - 1 ? <Divider /> : null}
+              </View>
+            );
+          })}
         </Card>
 
         <Txt variant="label" color={colors.muted} style={{ marginTop: 24, marginBottom: 10 }}>Preferences</Txt>
@@ -97,7 +141,7 @@ export function ProfileScreen() {
           />
           {serverOpen ? (
             <View style={{ paddingBottom: 16, gap: 10 }}>
-              <Field label="API server URL" value={serverDraft} onChangeText={setServerDraft} icon="server" placeholder="http://192.168.1.20:3001" keyboardType="url" />
+              <Field label="API server URL" value={serverDraft} onChangeText={setServerDraft} icon="server" placeholder="http://192.168.1.20:3001" keyboardType="url" hint="Saving a different server signs you out." />
               <Button
                 label="Save server"
                 size="sm"
@@ -107,7 +151,13 @@ export function ProfileScreen() {
             </View>
           ) : null}
           <Divider />
-          <Row icon="bell" title="Mission notifications" subtitle="Local alert when a new match arrives" right={<View style={{ backgroundColor: colors.mintSoft, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radii.pill }}><Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10.5, color: colors.mint }}>ON</Txt></View>} />
+          <Row
+            icon="bell"
+            title="Mission notifications"
+            subtitle="Banner while the app is open · opens device settings"
+            onPress={() => { if (Platform.OS !== 'web') void Linking.openSettings(); }}
+            right={<View style={{ backgroundColor: colors.mintSoft, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radii.pill }}><Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10.5, color: colors.mint }}>ON</Txt></View>}
+          />
           <Divider />
           <Row icon="shield" title="Privacy" subtitle="Location only while on a mission · child data deleted after handover" />
         </Card>

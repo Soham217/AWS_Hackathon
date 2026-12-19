@@ -13,7 +13,7 @@ import { SectionTitle } from '../components/Layout';
 import { Txt } from '../components/Text';
 import { useRouter } from '../navigation/routerContext';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii, shadow } from '../theme';
+import { colors, fonts, layout, radii, shadow } from '../theme';
 import type { Mission, MissionStatus } from '../types';
 import { childHeadline, greeting, timeAgo } from '../utils/format';
 import { TAB_BAR_SPACE } from './TabShell';
@@ -43,8 +43,8 @@ function ProgressBar({ status }: { status: MissionStatus }) {
 function StandbyCard({ zone, onOpenBoard }: { zone?: string; onOpenBoard: () => void }) {
   return (
     <View style={[{ backgroundColor: colors.ink, borderRadius: radii.xxl, padding: 22, overflow: 'hidden' }, shadow.card]}>
-      <View style={{ position: 'absolute', right: -26, top: -20 }}>
-        <Radar size={150} color="rgba(255,255,255,0.35)" />
+      <View style={{ position: 'absolute', right: -10, top: -6 }}>
+        <Radar size={144} color="rgba(255,255,255,0.55)" />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <LiveDot color={colors.mint} size={7} />
@@ -96,10 +96,11 @@ function ActiveMissionCard({ mission, onOpen }: { mission: Mission; onOpen: () =
 }
 
 export function HomeScreen() {
-  const { session, missions, venue, syncing, refresh, online, syncError, lastSyncAt } = useApp();
+  const { session, missions, venue, refreshing, refresh, online, syncError, lastSyncAt } = useApp();
   const { setTab, push } = useRouter();
   const insets = useSafeAreaInsets();
-  const me = session!.volunteer;
+  if (!session) return null;
+  const me = session.volunteer;
   const active = missions.find((m) => m.claimedBy?.volunteerId === me.volunteerId && ACTIVE.includes(m.status));
   const available = missions.filter((m) => m.status === 'dispatched' && !m.claimedBy);
   const others = missions.filter((m) => m !== active && !available.includes(m));
@@ -111,9 +112,9 @@ export function HomeScreen() {
     <View style={{ flex: 1 }}>
       <StatusBar style="dark" />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: TAB_BAR_SPACE + 18 }}
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: TAB_BAR_SPACE + 18, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void refresh()} tintColor={colors.ink} colors={[colors.ink]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} tintColor={colors.ink} colors={[colors.ink]} />}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
@@ -124,7 +125,22 @@ export function HomeScreen() {
             </View>
           </View>
           <PressableScale onPress={() => setTab('profile')} haptic="light" accessibilityLabel="Open profile">
-            <Avatar name={me.name} size={40} />
+            <View>
+              <Avatar name={me.name} size={40} />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: -1,
+                  bottom: -1,
+                  width: 13,
+                  height: 13,
+                  borderRadius: 7,
+                  borderWidth: 2.5,
+                  borderColor: colors.paper,
+                  backgroundColor: me.availability === 'available' ? colors.mint : me.availability === 'busy' ? colors.amber : colors.mutedLight,
+                }}
+              />
+            </View>
           </PressableScale>
         </View>
 
@@ -134,17 +150,22 @@ export function HomeScreen() {
             {me.name.split(' ')[0]}.
           </Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 }}>
-            <LiveDot color={me.availability === 'available' ? colors.mint : colors.amber} size={7} />
+            <LiveDot color={!online ? colors.mutedLight : me.availability === 'available' ? colors.mint : colors.amber} size={7} />
             <Txt variant="small" color={colors.muted}>
-              {me.availability === 'available' ? 'On duty and listening' : me.availability === 'busy' ? 'Busy on a mission' : 'Off duty'}
-              {online ? '' : ' · offline'}
+              {!online
+                ? 'Offline · retrying'
+                : me.availability === 'available'
+                  ? 'On duty and listening'
+                  : me.availability === 'busy'
+                    ? 'Busy on a mission'
+                    : 'Off duty'}
             </Txt>
           </View>
         </View>
 
         {syncError && !online ? (
           <View style={{ marginBottom: 14 }}>
-            <ErrorBanner message={`${syncError}. Showing the last known board.`} onRetry={() => void refresh()} />
+            <ErrorBanner message={`${syncError}. Showing the last known board.`} onRetry={() => void refresh(true)} />
           </View>
         ) : null}
 
@@ -178,7 +199,7 @@ export function HomeScreen() {
             action={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <LiveDot color={online ? colors.mint : colors.mutedLight} size={6} />
-                <Txt variant="tiny" color={colors.muted}>{syncing ? 'Syncing' : online ? 'Live' : 'Offline'}</Txt>
+                <Txt variant="tiny" color={colors.muted}>{online ? 'Live' : 'Offline'}</Txt>
               </View>
             }
           />
@@ -202,7 +223,7 @@ export function HomeScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20 }}>
           <Icon name="clock" size={12} color={colors.mutedLight} />
           <Txt variant="tiny" color={colors.mutedLight}>
-            {lastSyncAt ? `Updated ${timeAgo(new Date(lastSyncAt).toISOString())} · polls every 5 s` : 'Polls every 5 seconds'}
+            {!online ? 'Offline · retrying every 5 s' : lastSyncAt ? `Updated ${timeAgo(new Date(lastSyncAt).toISOString())} · polls every 5 s` : 'Polls every 5 seconds'}
           </Txt>
         </View>
       </ScrollView>

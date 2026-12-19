@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Animated, View } from 'react-native';
-import { colors, fonts, radii, spacing } from '../theme';
+import { View } from 'react-native';
+import { colors, fonts, radii } from '../theme';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
@@ -60,37 +59,6 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
           Retry
         </Txt>
       ) : null}
-    </View>
-  );
-}
-
-export function Skeleton({ height = 16, width = '100%', radius = 8, style }: { height?: number; width?: number | `${number}%`; radius?: number; style?: object }) {
-  const opacity = useRef(new Animated.Value(0.45)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.45, duration: 700, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [opacity]);
-  return <Animated.View style={[{ height, width, borderRadius: radius, backgroundColor: colors.paperDim, opacity }, style]} />;
-}
-
-export function LoadingCard() {
-  return (
-    <View style={{ backgroundColor: colors.card, borderRadius: radii.xxl, padding: spacing.xl, gap: 12 }}>
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <Skeleton height={44} width={44} radius={22} />
-        <View style={{ flex: 1, gap: 7 }}>
-          <Skeleton height={13} width="55%" />
-          <Skeleton height={11} width="35%" />
-        </View>
-      </View>
-      <Skeleton height={12} />
-      <Skeleton height={12} width="80%" />
     </View>
   );
 }

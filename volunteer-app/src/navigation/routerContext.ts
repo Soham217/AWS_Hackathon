@@ -11,7 +11,6 @@ export type Route =
   | { name: 'complete'; id: string };
 
 export interface Router {
-  route: Route;
   tab: TabName;
   setTab: (tab: TabName) => void;
   push: (route: Route) => void;

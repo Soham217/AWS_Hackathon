@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
-import { ErrorBanner } from '../components/Feedback';
+import { ErrorBanner, EmptyState } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { Card, Divider, Header, SectionTitle } from '../components/Layout';
@@ -14,7 +14,7 @@ import { VenueMap } from '../components/VenueMap';
 import { useRouter } from '../navigation/routerContext';
 import type { Route } from '../navigation/routerContext';
 import { useApp } from '../state/AppContext';
-import { colors, fonts, radii } from '../theme';
+import { colors, fonts, layout, radii } from '../theme';
 import { childHeadline, distanceMeters, mapsUrl, shortDistance } from '../utils/format';
 
 const STEPS: { key: string; label: string; icon: IconName }[] = [
@@ -45,7 +45,9 @@ export function ReuniteScreen({ route }: { route: Extract<Route, { name: 'reunit
       <View style={{ flex: 1, backgroundColor: colors.paper, paddingTop: insets.top + 10, paddingHorizontal: 20 }}>
         <StatusBar style="dark" />
         <Header onBack={back} title="Reunification" />
-        <Txt variant="small" color={colors.muted} style={{ marginTop: 30 }}>This mission is no longer available.</Txt>
+        <Card style={{ marginTop: 24 }}>
+          <EmptyState icon="search" title="This mission is no longer available" body="The coordinator may have cancelled it, or another responder finished it." actionLabel="Go back" onAction={back} />
+        </Card>
       </View>
     );
   }
@@ -85,10 +87,11 @@ export function ReuniteScreen({ route }: { route: Extract<Route, { name: 'reunit
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
       <StatusBar style="dark" />
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
         <Header onBack={back} title="Reunification" subtitle={childHeadline(mission.child.portfolio)} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {error ? <ErrorBanner message={error} /> : null}
 
         {/* Steps */}
@@ -196,6 +199,11 @@ export function ReuniteScreen({ route }: { route: Extract<Route, { name: 'reunit
               onPress={() => void handover()}
             />
           )}
+          {stepIndex === 2 && !allChecked ? (
+            <Txt variant="tiny" color={colors.muted} align="center">
+              Tick the three checks above to confirm the handover.
+            </Txt>
+          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
             <Icon name="lock" size={11} color={colors.mutedLight} />
             <Txt variant="tiny" color={colors.mutedLight} align="center">
@@ -204,6 +212,7 @@ export function ReuniteScreen({ route }: { route: Extract<Route, { name: 'reunit
           </View>
         </Card>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

@@ -50,6 +50,11 @@ export const radii = {
   pill: 999,
 } as const;
 
+/** Web/tablet keeps the phone-like column readable instead of stretching cards edge to edge. */
+export const layout = {
+  contentMaxWidth: 640,
+} as const;
+
 export const fonts = {
   body: 'Manrope_400Regular',
   bodyMedium: 'Manrope_500Medium',

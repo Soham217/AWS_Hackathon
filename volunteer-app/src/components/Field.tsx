@@ -90,7 +90,7 @@ export function Field({
           style={{
             flex: 1,
             fontFamily: fonts.bodyMedium,
-            fontSize: 15,
+            fontSize: 16,
             color: colors.ink,
             paddingVertical: 14,
             minHeight: multiline ? 76 : undefined,
@@ -140,11 +140,11 @@ export function Segmented<T extends string>({
               gap: 6,
               paddingVertical: compact ? 7 : 10,
               borderRadius: radii.md,
-              backgroundColor: selected ? colors.card : 'transparent',
+              backgroundColor: selected ? colors.ink : 'transparent',
             }}
           >
-            {option.icon ? <Icon name={option.icon} size={15} color={selected ? colors.ink : colors.muted} strokeWidth={2} /> : null}
-            <Txt style={{ fontFamily: selected ? fonts.bodySemi : fonts.bodyMedium, fontSize: compact ? 12 : 13, color: selected ? colors.ink : colors.muted }}>
+            {option.icon ? <Icon name={option.icon} size={15} color={selected ? colors.white : colors.muted} strokeWidth={2} /> : null}
+            <Txt style={{ fontFamily: selected ? fonts.bodySemi : fonts.bodyMedium, fontSize: compact ? 12 : 13, color: selected ? colors.white : colors.muted }}>
               {option.label}
             </Txt>
           </PressableScale>

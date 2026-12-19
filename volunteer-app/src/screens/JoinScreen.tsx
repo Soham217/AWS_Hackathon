@@ -8,7 +8,7 @@ import { Field, Segmented } from '../components/Field';
 import { Icon, LogoMark } from '../components/Icon';
 import { ErrorBanner } from '../components/Feedback';
 import { Txt } from '../components/Text';
-import { colors, fonts, radii, shadow, spacing } from '../theme';
+import { colors, fonts, layout, radii, shadow, spacing } from '../theme';
 import { useApp } from '../state/AppContext';
 import type { VolunteerRole } from '../types';
 
@@ -60,7 +60,7 @@ export function JoinScreen() {
             colors={['#0C1A14', '#143126', '#1B4A36']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={{ paddingTop: insets.top + 22, paddingHorizontal: spacing.xxl, paddingBottom: 78, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden' }}
+            style={{ paddingTop: insets.top + 22, paddingHorizontal: spacing.xl, paddingBottom: 78, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden' }}
           >
             {/* decorative orbit lines */}
             <View style={{ position: 'absolute', right: -70, top: -40, width: 240, height: 240, borderRadius: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' }} />
@@ -68,28 +68,30 @@ export function JoinScreen() {
             <View style={{ position: 'absolute', right: 28, top: 58, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />
             <View style={{ position: 'absolute', left: -40, bottom: -30, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(255,107,61,0.08)' }} />
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 30 }}>
-              <LogoMark size={38} color={colors.white} accent={colors.accent} />
-              <View>
-                <Txt style={{ fontFamily: fonts.display, fontSize: 17, color: colors.white, letterSpacing: -0.2 }}>SafeHaven</Txt>
-                <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 9.5, color: 'rgba(255,255,255,0.55)', letterSpacing: 2 }}>RESPONDER</Txt>
+            <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 30 }}>
+                <LogoMark size={38} color={colors.white} accent={colors.accent} />
+                <View>
+                  <Txt style={{ fontFamily: fonts.display, fontSize: 17, color: colors.white, letterSpacing: -0.2 }}>SafeHaven</Txt>
+                  <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 9.5, color: 'rgba(255,255,255,0.55)', letterSpacing: 2 }}>RESPONDER</Txt>
+                </View>
               </View>
-            </View>
-            <Txt variant="display" color={colors.white} style={{ fontSize: 38, lineHeight: 41, maxWidth: 310 }}>
-              Respond when it matters.
-            </Txt>
-            <Txt variant="body" color="rgba(255,255,255,0.68)" style={{ marginTop: 12, maxWidth: 300, lineHeight: 22 }}>
-              The ground team that brings missing children back to their families at the fair.
-            </Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 22 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent }} />
-              <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 11.5, color: 'rgba(255,255,255,0.62)', letterSpacing: 0.4 }}>
-                On-site responders · Winter Fair
+              <Txt variant="display" color={colors.white} style={{ fontSize: 38, lineHeight: 41, maxWidth: 310 }}>
+                Respond when it matters.
               </Txt>
+              <Txt variant="body" color="rgba(255,255,255,0.68)" style={{ marginTop: 12, maxWidth: 300, lineHeight: 22 }}>
+                The ground team that brings missing children back to their families at the fair.
+              </Txt>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 22 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent }} />
+                <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 11.5, color: 'rgba(255,255,255,0.62)', letterSpacing: 0.4 }}>
+                  On-site responders · Winter Fair
+                </Txt>
+              </View>
             </View>
           </LinearGradient>
 
-          <View style={{ paddingHorizontal: spacing.xl, marginTop: -46 }}>
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: -46, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
             <View
               style={[
                 {

@@ -32,7 +32,7 @@ import { assertZonesMatchSimulation, loadZones } from './utils/zones';
 
 export interface AppOptions {
   config?: AppConfig;
-  /** Allowed browser origins. Defaults to CORS_ORIGINS (comma separated) or the Vite dev server. */
+  /** Allowed browser origins. Defaults to CORS_ORIGINS (comma separated) or the Vite + Expo web dev servers. */
   corsOrigins?: string[];
   parentRateLimitPerMinute?: number;
   transcriptionRateLimitPerMinute?: number;
@@ -53,7 +53,7 @@ export function createApp(options: AppOptions = {}): express.Express {
   // Model provider adapter (ADR 0004): nvidia, openrouter or bedrock, chosen by config/detection.json llm.provider.
   const llm = createLlmProvider(config.detection);
   logger.info('model provider', { provider: llm.provider, modelId: llm.modelId });
-  const origins = options.corsOrigins ?? (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim());
+  const origins = options.corsOrigins ?? (process.env.CORS_ORIGINS ?? 'http://localhost:5173,http://localhost:8081').split(',').map((s) => s.trim());
 
   const zones = loadZones();
   assertZonesMatchSimulation(zones, config.simulation);

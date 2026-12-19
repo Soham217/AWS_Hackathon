@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, Easing, Platform, StyleSheet, View } from 'react-native';
 import { useApp } from '../state/AppContext';
 import { CompleteScreen } from '../screens/CompleteScreen';
 import { FoundScreen } from '../screens/FoundScreen';
@@ -78,6 +78,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     (route: Route) => {
       progress.setValue(1);
       pending.current = 'none';
+      animating.current = false;
       setStack((current) => [...current.slice(0, -1), route]);
     },
     [progress],
@@ -87,6 +88,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     (route: Route) => {
       progress.setValue(1);
       pending.current = 'none';
+      animating.current = false;
       setStack([route]);
     },
     [progress],
@@ -103,18 +105,37 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       useNativeDriver: Platform.OS !== 'web',
     }).start(({ finished }) => {
       animating.current = false;
-      if (finished) setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
+      if (finished) {
+        setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
+        // The revealed screen is now the top one: it must be fully visible for the next push.
+        progress.setValue(1);
+      }
     });
   }, [progress]);
 
+  // Android hardware back: pop the app stack first, then let the OS close the app.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length > 1) {
+        back();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [back, stack.length]);
+
   // Release the guard once the push transition has finished.
-  const top = stack[stack.length - 1];
+  // While signing out, the session is already gone but the stack reset runs in an effect. Render the
+  // join screen immediately so no signed-in screen ever sees a null session.
+  const rendered = session ? stack : [{ name: 'join' } as Route];
 
   return (
-    <RouterContext.Provider value={{ route: top, tab, setTab, push, replace, back, reset, canGoBack: stack.length > 1 }}>
+    <RouterContext.Provider value={{ tab, setTab, push, replace, back, reset, canGoBack: stack.length > 1 }}>
       <View style={{ flex: 1 }}>
-        {stack.map((route, index) => {
-          const isTop = index === stack.length - 1;
+        {rendered.map((route, index) => {
+          const isTop = index === rendered.length - 1;
           return (
             <Animated.View
               key={routeKey(route, index)}
