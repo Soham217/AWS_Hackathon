@@ -36,6 +36,19 @@ export const PORTFOLIO_JSON_SHAPE = `{
   "otherDetails": string[]            // anything else useful: shoes, glasses, toy, marks
 }`;
 
+/** JSON Schema of modelPortfolioSchema, sent to the model by the provider adapter. */
+export const PORTFOLIO_JSON_SCHEMA = z.toJSONSchema(modelPortfolioSchema) as Record<string, unknown>;
+
+/** Strictly validates the JSON the model returned (already parsed by the adapter). Nothing is repaired. */
+export function validateModelPortfolio(json: unknown, originalText: string): Portfolio {
+  const parsed = modelPortfolioSchema.safeParse(json);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+    throw new PortfolioFormatError(`Model output does not match the Portfolio schema: ${issues}`);
+  }
+  return { ...parsed.data, originalText };
+}
+
 /** Strips one surrounding markdown code fence, if present, then parses and validates strictly. */
 export function parseModelPortfolio(rawText: string, originalText: string): Portfolio {
   let body = rawText.trim();
@@ -47,12 +60,7 @@ export function parseModelPortfolio(rawText: string, originalText: string): Port
   } catch {
     throw new PortfolioFormatError('Model output is not valid JSON');
   }
-  const parsed = modelPortfolioSchema.safeParse(json);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
-    throw new PortfolioFormatError(`Model output does not match the Portfolio schema: ${issues}`);
-  }
-  return { ...parsed.data, originalText };
+  return validateModelPortfolio(json, originalText);
 }
 
 export class PortfolioFormatError extends Error {

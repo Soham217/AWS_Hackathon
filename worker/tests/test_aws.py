@@ -1,7 +1,7 @@
 """Tests against the real AWS services (Rekognition, S3, DynamoDB) with AWS_PROFILE=safehaven.
 
-Bedrock invoke is blocked at account level ("ValidationException: Operation not allowed"). Tests that need a
-model answer are written in full and skip with that exact error until access opens; nothing is faked.
+The model provider is chosen by config/detection.json llm.provider (nvidia now, bedrock later). Tests that need a
+model answer make real calls through the adapter and skip with the exact provider error if the call is blocked; nothing is faked.
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ import boto3
 import cv2
 import pytest
 from botocore.config import Config
-from botocore.exceptions import ClientError
 
 from safehaven_worker.cases import OpenCasePoller
 from safehaven_worker.counting import CallCounter
 from safehaven_worker.detector import PersonDetector
 from safehaven_worker.imaging import crop_person
+from safehaven_worker.llm import LlmConfigError, LlmProviderError, create_llm_provider
 from safehaven_worker.main import build_worker
 from safehaven_worker.resilience import CallLimiter
 from safehaven_worker.scorer import DescriptionScorer
@@ -81,18 +81,19 @@ def photo() -> bytes:
 
 
 @pytest.fixture(scope="module")
-def bedrock_client(session):
-    return session.client("bedrock-runtime", config=Config(retries={"max_attempts": 1}))
-
-
-@pytest.fixture(scope="module")
-def bedrock_available(cfg, bedrock_client):
+def model_available(cfg, photo):
+    """One real image call through the configured provider. Skips with the provider's own error when blocked."""
+    import numpy as np
+    from safehaven_worker.llm import LlmImage
+    img = cv2.imdecode(np.frombuffer(photo, "uint8"), cv2.IMREAD_COLOR)
+    small = cv2.imencode(".jpg", cv2.resize(img, (96, 96)))[1].tobytes()
+    llm = create_llm_provider(cfg.llm, sleep=lambda s: None)
     try:
-        bedrock_client.converse(modelId=cfg.bedrock_model_id, messages=[{"role": "user", "content": [{"text": "ok"}]}],
-                                inferenceConfig={"maxTokens": 5, "temperature": 0})
-    except ClientError as err:
-        pytest.skip(f"blocked on Bedrock: {err.response['Error']['Code']}: {err.response['Error']['Message']}")
-
+        llm.generate_structured(task="availability", system_prompt='Reply with one JSON object {"ok": true}.',
+                                user_text="Is there a photo?", images=[LlmImage(small, "image/jpeg")],
+                                json_schema={"type": "object"}, max_tokens=50)
+    except (LlmProviderError, LlmConfigError) as err:
+        pytest.skip(f"model provider {cfg.llm.provider} blocked: {err}")
 
 @pytest.fixture
 def seeded_cases(ddb, cfg):
@@ -185,7 +186,7 @@ def test_poller_returns_only_open_unexpired_cases_and_reads_dismissed_marker(ddb
 
 # -- no open Case: zero paid calls ----------------------------------------------------------------
 
-def test_no_open_case_makes_zero_rekognition_bedrock_or_s3_calls(cfg, video_path):
+def test_no_open_case_makes_zero_rekognition_model_or_s3_calls(cfg, video_path):
     counter = CallCounter()
     worker, source, clock = make_worker(cfg, video_path, set(), counter)
     try:
@@ -194,7 +195,7 @@ def test_no_open_case_makes_zero_rekognition_bedrock_or_s3_calls(cfg, video_path
         source.close()
     assert set(steps) == {"idle"}
     assert counter.count("rekognition") == 0
-    assert counter.count("bedrock-runtime") == 0
+    assert counter.count("llm") == 0
     assert counter.count("s3") == 0
 
 
@@ -220,7 +221,7 @@ def test_open_case_analyses_frames_at_analysis_fps(cfg, ddb, s3, seeded_cases, t
     analysed = steps.count("analyzed")
     assert analysed == 11  # ticks 0..10 at 2 fps over 5 seconds
     assert counter.count("rekognition.DetectLabels") == 11
-    assert counter.count("bedrock-runtime") == 0  # flat grey frames contain no person
+    assert counter.count("llm") == 0  # flat grey frames contain no person
     keys = s3_keys(s3, cfg, case_id)
     assert len(keys) == 11 and all(k.startswith(f"cases/{case_id}/frames/") and k.endswith(".jpg") for k in keys)
     obj = s3.head_object(Bucket=cfg.bucket, Key=keys[0])
@@ -251,8 +252,8 @@ def test_rekognition_finds_people_in_a_real_photo_and_tracker_links_them(cfg, se
     assert all(tr.hits == 2 for tr in linked)
 
 
-def test_worker_pipeline_with_real_rekognition_s3_and_dynamodb(cfg, s3, ddb, photo, seeded_cases, tmp_path, bedrock_client):
-    """Photo as footage. With Bedrock blocked the scoring call fails with the real error and is skipped, so
+def test_worker_pipeline_with_real_rekognition_s3_and_dynamodb(cfg, s3, ddb, photo, seeded_cases, tmp_path):
+    """Photo as footage. If the model provider blocks the scoring call it fails with the real error and is skipped, so
     this asserts everything up to that point: person detection, tracking, crops in S3, no invented alert."""
     video = tmp_path / "photo.avi"
     img = cv2.imdecode(__import__("numpy").frombuffer(photo, "uint8"), cv2.IMREAD_COLOR)
@@ -262,7 +263,7 @@ def test_worker_pipeline_with_real_rekognition_s3_and_dynamodb(cfg, s3, ddb, pho
     writer.release()
     case_id = seeded_cases()
     counter = CallCounter()
-    fast = dataclasses.replace(cfg, limits=dataclasses.replace(cfg.limits, max_bedrock_calls_per_minute=4))
+    fast = dataclasses.replace(cfg, limits=dataclasses.replace(cfg.limits, max_model_calls_per_minute=4))
     worker, source, clock = make_worker(fast, video, {case_id}, counter)
     try:
         for _ in range(2):  # two analysed frames
@@ -275,13 +276,13 @@ def test_worker_pipeline_with_real_rekognition_s3_and_dynamodb(cfg, s3, ddb, pho
     keys = s3_keys(s3, cfg, case_id)
     assert sum("/frames/" in k for k in keys) == 2
     assert sum("/crops/" in k for k in keys) >= 1
-    # Bedrock was attempted (and is capped): 4 per minute at most
-    assert 1 <= counter.count("bedrock-runtime") <= 4
+    # the model was attempted (and is capped): 4 attempts per minute at most
+    assert 1 <= counter.count("llm") <= 4
 
 
-# -- needs Bedrock (blocked at account level) -----------------------------------------------------
+# -- needs the model provider ---------------------------------------------------------------------
 
-def test_description_score_for_a_real_crop_follows_the_schema(cfg, session, bedrock_available, photo):
+def test_description_score_for_a_real_crop_follows_the_schema(cfg, session, model_available, photo):
     import numpy as np
     img = cv2.imdecode(np.frombuffer(photo, "uint8"), cv2.IMREAD_COLOR)
     rek = session.client("rekognition")
@@ -289,15 +290,14 @@ def test_description_score_for_a_real_crop_follows_the_schema(cfg, session, bedr
     det = PersonDetector(rek, CallLimiter("rekognition", 10), 60, 2, lambda s: None)
     box = max(det.detect(jpeg), key=lambda b: b[2] * b[3])
     crop = cv2.imencode(".jpg", crop_person(img, box, 0.15))[1].tobytes()
-    scorer = DescriptionScorer(session.client("bedrock-runtime"), cfg.bedrock_model_id, cfg.bedrock_temperature,
-                               CallLimiter("bedrock", 10), 2, time.sleep)
+    scorer = DescriptionScorer(create_llm_provider(cfg.llm))
     result = scorer.score(crop, SCOUT_PORTFOLIO)
     assert 0 <= result.score <= 100 and result.attributes and result.reasoning
 
 
 @pytest.mark.parametrize("portfolio,expect_alert", [("scout", True), ("nobody", False)])
 def test_matching_description_raises_an_alert_and_a_non_matching_one_does_not(
-        cfg, s3, ddb, photo, seeded_cases, tmp_path, bedrock_available, portfolio, expect_alert):
+        cfg, s3, ddb, photo, seeded_cases, tmp_path, model_available, portfolio, expect_alert):
     """The ticket's acceptance test, on the public-domain photo as footage. Rerun with the real footage and
     descriptions once supplied."""
     import numpy as np
@@ -327,7 +327,7 @@ def test_matching_description_raises_an_alert_and_a_non_matching_one_does_not(
         assert not alerts
 
 
-# -- writers (the alert path cannot run end to end until Bedrock is allowed, so test the writers for real) --
+# -- writers (the alert path cannot run end to end until the model provider answers, so test the writers for real) --
 
 def test_store_writes_sighting_and_alert_items_and_annotated_frame(cfg, ddb, s3, photo, seeded_cases):
     import numpy as np

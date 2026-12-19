@@ -16,7 +16,10 @@ let app: RunningApp;
 let blockedReason: string | null = null;
 
 beforeAll(async () => {
-  app = await startApp({ transcriptionRateLimitPerMinute: 100 });
+  app = await startApp({
+    config: { ...config, detection: { ...config.detection, transcription: { ...config.detection.transcription, provider: 'amazon-transcribe' } } },
+    transcriptionRateLimitPerMinute: 100,
+  });
   try {
     await new transcribe.TranscribeClient({ region: config.aws.region }).send(new transcribe.ListTranscriptionJobsCommand({ MaxResults: 1 }));
   } catch (err) {

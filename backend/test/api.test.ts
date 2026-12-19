@@ -64,6 +64,8 @@ describe('health and trust boundary', () => {
     const r = await call('GET', '/api/health');
     expect(r.status).toBe(200);
     expect(r.json.status).toBe('ok');
+    // ADR 0004: the provider and model in use are visible to operators and judges.
+    expect(r.json.modelProvider).toEqual({ provider: config.detection.llm?.provider, modelId: config.detection.llm?.[config.detection.llm.provider]?.modelId });
   });
 
   it('rejects coordinator endpoints without a token', async () => {
@@ -133,7 +135,7 @@ describe('coordinator endpoints: list, get, close (Case seeded in real DynamoDB)
   });
 });
 
-describe('create Case from a typed description (real Bedrock Converse, model id from config/detection.json)', () => {
+describe('create Case from a typed description (real model call through the configured provider, config/detection.json llm)', () => {
   it('English description produces a stored Portfolio', async () => {
     const description =
       'My son is about 6 years old, short for his age, with black hair. He is wearing a red t-shirt, blue jeans and a navy jacket, and carrying a green backpack.';

@@ -5,7 +5,7 @@ import type { RunningApp } from './helpers';
 
 /**
  * Parent intake (ticket 04) against the real S3 bucket and DynamoDB table.
- * Bedrock-dependent tests are at the bottom and need Bedrock invoke access.
+ * Model-dependent tests (extract) run through the configured provider (config/detection.json llm.provider).
  */
 let app: RunningApp;
 const createdIds: string[] = [];
@@ -183,12 +183,12 @@ describe('reference photos', () => {
 });
 
 describe('POST /api/cases/extract', () => {
-  it('rejects an empty or off-schema body without calling Bedrock', async () => {
+  it('rejects an empty or off-schema body without calling the model', async () => {
     expect((await call('POST', '/api/cases/extract', { body: {} })).status).toBe(400);
     expect((await call('POST', '/api/cases/extract', { body: { description: 'x', zone: 'a' } })).status).toBe(400);
   });
 
-  it('returns a structured Portfolio and stores nothing (real Bedrock)', async () => {
+  it('returns a structured Portfolio and stores nothing (real model call)', async () => {
     const description = 'My daughter is 5, wearing a yellow jacket and a pink backpack, long black hair.';
     const r = await call('POST', '/api/cases/extract', { body: { description, languageHint: 'en' } });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
@@ -196,5 +196,15 @@ describe('POST /api/cases/extract', () => {
     expect(r.json.portfolio.jacketColour).toMatch(/yellow/i);
     expect(r.json.portfolio.backpack.colour).toMatch(/pink/i);
     expect(r.json.caseId).toBeUndefined();
+  });
+
+  it('extracts the short Hindi description (red jacket, blue bag, six year old boy) through the model provider', async () => {
+    const description = '\u0932\u093e\u0932 \u091c\u0948\u0915\u0947\u091f \u0914\u0930 \u0928\u0940\u0932\u093e \u092c\u0948\u0917 \u0935\u093e\u0932\u093e \u091b\u0939 \u0938\u093e\u0932 \u0915\u093e \u0932\u0921\u093c\u0915\u093e';
+    const r = await call('POST', '/api/cases/extract', { body: { description, languageHint: 'hi' } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.portfolio.language).toBe('hi');
+    expect(r.json.portfolio.jacketColour).toMatch(/red/i);
+    expect(r.json.portfolio.backpack.colour).toMatch(/blue/i);
+    expect(r.json.portfolio.approximateAge).toMatch(/6|six/i);
   });
 });

@@ -25,6 +25,25 @@ else
   echo "[entrypoint] no worker module found (worker/safehaven_worker/__main__.py), API only"
 fi
 
+# Optional local transcriber (default off). Needs /app/transcriber and its Python packages in the image, see transcriber/README.md.
+# A second container or task is the recommended way; this switch is for single-container demos.
+if [ "${TRANSCRIBER_ENABLED:-false}" = "true" ]; then
+  if [ -f /app/transcriber/safehaven_transcriber/__main__.py ]; then
+    (
+      cd /app/transcriber
+      delay=2
+      while true; do
+        echo "[entrypoint] starting transcriber"
+        python3 -m safehaven_transcriber
+        echo "[entrypoint] transcriber exited with $?, restarting in ${delay}s"
+        sleep "$delay"
+        [ "$delay" -lt 30 ] && delay=$((delay * 2))
+      done
+    ) &
+  else
+    echo "[entrypoint] TRANSCRIBER_ENABLED=true but /app/transcriber is not in the image, skipping"
+  fi
+fi
 shutdown() {
   kill -TERM $(jobs -p) 2>/dev/null
   wait 2>/dev/null

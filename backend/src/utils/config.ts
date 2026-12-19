@@ -1,6 +1,7 @@
 import fs = require('fs');
 import path = require('path');
 import zod = require('zod');
+import { legacyBedrockSchema, llmSchema, resolveLlmConfig } from '../services/llm/config';
 
 const { z } = zod;
 
@@ -33,7 +34,10 @@ const pct = z.number().min(0).max(100);
 
 const detectionSchema = z
   .object({
-    bedrock: z.object({ modelId: z.string().min(1), temperature: z.number().min(0).max(1) }),
+    /** Model provider adapter (ADR 0004): which provider and its settings. */
+    llm: llmSchema.optional(),
+    /** Deprecated alias of llm.bedrock.modelId and llm.temperature. Still read; see config/README.md. */
+    bedrock: legacyBedrockSchema.optional(),
     weights: z.object({ face: z.number().min(0).max(1), description: z.number().min(0).max(1) }),
     matchThreshold: pct,
     minFaceSimilarity: pct,
@@ -56,10 +60,33 @@ const detectionSchema = z
     notifications: z.object({ sesSenderEmail: z.string() }).default({ sesSenderEmail: '' }),
     announcementLanguage: z.enum(['hi', 'en']),
     pollyVoice: z.string().min(1),
-    /** Ticket 12: false switches voice input off (typed descriptions only). */
-    transcription: z.object({ enabled: z.boolean() }).default({ enabled: true }),
+    /**
+     * Ticket 12: enabled=false switches voice input off (typed descriptions only).
+     * provider: 'local-whisper' (the transcriber/ service on this host or a sidecar), 'amazon-transcribe', or 'none'.
+     * An unknown provider fails config validation, so the API refuses to start.
+     */
+    transcription: z
+      .object({
+        enabled: z.boolean(),
+        provider: z.enum(['local-whisper', 'amazon-transcribe', 'none']).default('local-whisper'),
+        local: z
+          .object({
+            url: z.url().default('http://127.0.0.1:8765'),
+            /** Upper bound for one transcription call to the local service. */
+            timeoutSeconds: z.number().positive().max(600).default(120),
+            /** How long a finished (unread) result stays in memory. */
+            resultTtlSeconds: z.number().positive().max(3600).default(300),
+          })
+          .default({ url: 'http://127.0.0.1:8765', timeoutSeconds: 120, resultTtlSeconds: 300 }),
+      })
+      .default({ enabled: true, provider: 'local-whisper', local: { url: 'http://127.0.0.1:8765', timeoutSeconds: 120, resultTtlSeconds: 300 } }),
   })
   .superRefine((d, ctx) => {
+    try {
+      resolveLlmConfig(d);
+    } catch (err) {
+      ctx.addIssue({ code: 'custom', message: (err as Error).message, path: ['llm'] });
+    }
     if (Math.abs(d.weights.face + d.weights.description - 1) > 1e-9) {
       ctx.addIssue({ code: 'custom', message: 'weights.face + weights.description must equal 1', path: ['weights'] });
     }

@@ -45,6 +45,8 @@ export function newJobId(): string {
 export const audioKey = (jobId: string, contentType: AudioType) => `${prefix(jobId)}0.${AUDIO_EXTENSIONS[contentType]}`;
 export const outputKey = (jobId: string) => `${prefix(jobId)}out.json`;
 const prefix = (jobId: string) => `transcribe/${jobId.slice('safehaven-'.length)}/`;
+/** The S3 prefix that holds everything for one job. Shared by every provider so cleanup and tests agree. */
+export const jobPrefix = prefix;
 
 /** Languages Transcribe may pick between. Hindi and Indian English only, which also improves accuracy. */
 export const LANGUAGE_OPTIONS: transcribe.LanguageCode[] = ['hi-IN', 'en-IN'];
@@ -58,8 +60,8 @@ export function languageFromCode(code: string | undefined): 'en' | 'hi' | null {
 
 const MAX_TRANSCRIPT_CHARS = 2000;
 
-function unavailable(): AppError {
-  return new AppError(503, 'transcription_unavailable', 'Voice input is not available right now. Please type the description.');
+export function unavailable(reason?: string): AppError {
+  return new AppError(503, 'transcription_unavailable', 'Voice input is not available right now. Please type the description.', reason);
 }
 
 /** Used when `transcription.enabled` is false. Typed descriptions are the supported channel. */
@@ -190,13 +192,4 @@ export class AmazonTranscribeProvider implements TranscriptionProvider {
       logger.warn('could not delete transcription objects', { error: describeError(err) });
     }
   }
-}
-
-export function createTranscriptionProvider(
-  clients: { s3: s3.S3Client; transcribe: transcribe.TranscribeClient },
-  aws: AwsConfig,
-  detection: DetectionConfig,
-): TranscriptionProvider {
-  if (!detection.transcription.enabled) return new NotConfiguredTranscriptionProvider();
-  return new AmazonTranscribeProvider(clients.s3, clients.transcribe, aws, detection);
 }

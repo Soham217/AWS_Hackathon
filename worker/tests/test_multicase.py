@@ -1,7 +1,7 @@
 """Ticket 11: several open Cases at once. Real Rekognition, S3 and DynamoDB; footage is a public-domain photo.
 
 Cost caps are global (one limiter per service for the whole worker), so with N open Cases the per-minute caps
-still hold. Tests that need a Bedrock answer are written in full and skip with the exact account error.
+still hold. Tests that need a model answer make real calls through the adapter and skip with the exact provider error.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from safehaven_worker.cases import OpenCasePoller
 from safehaven_worker.counting import CallCounter
 from safehaven_worker.face import delete_case_face_collection
 from tests.test_aws import (  # noqa: F401 - fixtures are imported by name so pytest registers them here
-    NOBODY_PORTFOLIO, SCOUT_PORTFOLIO, bedrock_available, bedrock_client, ddb, make_worker, photo, s3, s3_keys,
+    NOBODY_PORTFOLIO, SCOUT_PORTFOLIO, model_available, ddb, make_worker, photo, s3, s3_keys,
     seeded_cases, session,
 )
 from tests.test_face import (  # noqa: F401
@@ -59,7 +59,7 @@ def test_two_open_cases_share_one_detection_call_per_frame_and_keep_separate_s3_
     photo_video(video, photo, 4)
     a, b = seeded_cases(), seeded_cases(NOBODY_PORTFOLIO)
     counter = CallCounter()
-    worker, source, clock = make_worker(with_limits(cfg, max_bedrock_calls_per_minute=4), video, {a, b}, counter)
+    worker, source, clock = make_worker(with_limits(cfg, max_model_calls_per_minute=4), video, {a, b}, counter)
     try:
         analyse(worker, clock, 2)
     finally:
@@ -74,18 +74,18 @@ def test_two_open_cases_share_one_detection_call_per_frame_and_keep_separate_s3_
     assert not set(keys_a) & set(keys_b)
 
 
-def test_bedrock_cap_is_global_across_open_cases(cfg, photo, seeded_cases, tmp_path):
+def test_model_call_cap_is_global_across_open_cases(cfg, photo, seeded_cases, tmp_path):
     video = tmp_path / "photo.avi"
     photo_video(video, photo, 4)
     cap = 3
     cases = {seeded_cases(), seeded_cases(NOBODY_PORTFOLIO), seeded_cases()}
     counter = CallCounter()
-    worker, source, clock = make_worker(with_limits(cfg, max_bedrock_calls_per_minute=cap), video, cases, counter)
+    worker, source, clock = make_worker(with_limits(cfg, max_model_calls_per_minute=cap), video, cases, counter)
     try:
         analyse(worker, clock, 2)  # the photo has 5+ people, so 3 Cases ask for many more than the cap
     finally:
         source.close()
-    assert counter.count("bedrock-runtime") == cap  # not cap per Case: cap in total
+    assert counter.count("llm") == cap  # not cap per Case: cap in total
 
 
 def test_rekognition_cap_is_global_and_a_capped_frame_is_skipped_for_every_case(cfg, photo, seeded_cases, tmp_path):
@@ -94,7 +94,7 @@ def test_rekognition_cap_is_global_and_a_capped_frame_is_skipped_for_every_case(
     cases = {seeded_cases(), seeded_cases()}
     counter = CallCounter()
     worker, source, clock = make_worker(with_limits(cfg, max_rekognition_calls_per_minute=2,
-                                                    max_bedrock_calls_per_minute=1), video, cases, counter)
+                                                    max_model_calls_per_minute=1), video, cases, counter)
     try:
         analyse(worker, clock, 4)
     finally:
@@ -135,8 +135,8 @@ def test_dismissed_sightings_are_read_per_case(cfg, ddb, seeded_cases):
 
 
 def test_each_case_is_scored_against_its_own_portfolio_with_separate_rows(
-        cfg, s3, ddb, photo, seeded_cases, tmp_path, bedrock_available):
-    """Needs Bedrock (blocked at account level today: skips with the exact error)."""
+        cfg, s3, ddb, photo, seeded_cases, tmp_path, model_available):
+    """Needs the model provider (skips with the exact provider error if the call is blocked)."""
     video = tmp_path / "photo.avi"
     photo_video(video, photo, 8)
     match, no_match = seeded_cases(SCOUT_PORTFOLIO), seeded_cases(NOBODY_PORTFOLIO)

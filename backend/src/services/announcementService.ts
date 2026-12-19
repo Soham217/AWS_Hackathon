@@ -1,6 +1,6 @@
-import bedrock = require('@aws-sdk/client-bedrock-runtime');
 import polly = require('@aws-sdk/client-polly');
 import type { AwsConfig, DetectionConfig } from '../utils/config';
+import type { LlmProvider } from './llm';
 import type { Portfolio } from './portfolioSchema';
 
 export type AnnouncementResult =
@@ -13,7 +13,7 @@ export interface AnnouncementInput {
 }
 
 export interface AnnouncementService {
-  /** Bedrock composes the Hindi text, then Polly speaks it. Any failure is reported as is; nothing is substituted. */
+  /** The model (through the provider adapter) composes the Hindi text, then Polly speaks it. Any failure is reported as is; nothing is substituted. */
   announce(input: AnnouncementInput): Promise<AnnouncementResult>;
   /** Polly only: speaks the given Hindi text. */
   speak(text: string): Promise<{ audioBase64: string; mimeType: 'audio/mpeg'; voiceId: string }>;
@@ -59,7 +59,7 @@ export function validateAnnouncementText(raw: string): string {
 }
 
 export function createAnnouncementService(
-  bedrockClient: bedrock.BedrockRuntimeClient,
+  llm: LlmProvider,
   pollyClient: polly.PollyClient,
   aws: AwsConfig,
   detection: DetectionConfig,
@@ -83,14 +83,11 @@ export function createAnnouncementService(
   }
 
   async function compose(input: AnnouncementInput): Promise<string> {
-    const res = await bedrockClient.send(
-      new bedrock.ConverseCommand({
-        modelId: detection.bedrock.modelId,
-        messages: [{ role: 'user', content: [{ text: buildAnnouncementPrompt(input) }] }],
-        inferenceConfig: { temperature: detection.bedrock.temperature, maxTokens: 600 },
-      }),
-    );
-    const text = (res.output?.message?.content ?? []).map((c) => c.text ?? '').join('');
+    const text = await llm.generateText({
+      task: 'announcement-composition',
+      userText: buildAnnouncementPrompt(input),
+      maxTokens: 600,
+    });
     return validateAnnouncementText(text);
   }
 

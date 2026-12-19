@@ -133,7 +133,7 @@ class TestRetry:
 
 class TestConfig:
     def test_real_config_loads(self, cfg):
-        assert cfg.match.window_size == 5 and cfg.limits.max_bedrock_calls_per_minute > 0
+        assert cfg.match.window_size == 5 and cfg.limits.max_model_calls_per_minute > 0
 
     def test_empty_video_path_refuses_to_start(self, cfg):
         import dataclasses

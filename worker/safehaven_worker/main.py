@@ -19,6 +19,7 @@ from .config import ConfigError, WorkerConfig, load_config
 from .counting import CallCounter
 from .detector import PersonDetector
 from .face import FaceSignal
+from .llm import create_llm_provider
 from .drone_track import DroneLocator, load_location_config
 from .pipeline import FrameAnalyzer, Worker
 from .resilience import CallLimiter
@@ -36,11 +37,10 @@ def build_worker(cfg: WorkerConfig, stop: threading.Event, counter: CallCounter 
     # One attempt at the botocore level: retries are ours, bounded, counted against the call cap.
     no_retry = Config(retries={"max_attempts": 1, "mode": "standard"}, region_name=cfg.region)
     rekognition = session.client("rekognition", config=no_retry)
-    bedrock = session.client("bedrock-runtime", config=no_retry)
     s3 = session.client("s3", config=Config(region_name=cfg.region))
     dynamodb = session.resource("dynamodb", region_name=cfg.region)
     if counter:
-        for c in (rekognition, bedrock, s3):
+        for c in (rekognition, s3):
             counter.attach(c)
 
     source = VideoSource(video_path or cfg.resolve_video_path())
@@ -50,8 +50,17 @@ def build_worker(cfg: WorkerConfig, stop: threading.Event, counter: CallCounter 
     lim = cfg.limits
     detector = PersonDetector(rekognition, CallLimiter("rekognition", lim.max_rekognition_calls_per_minute),
                               lim.person_min_confidence, lim.max_retries, sleep)
-    scorer = DescriptionScorer(bedrock, cfg.bedrock_model_id, cfg.bedrock_temperature,
-                               CallLimiter("bedrock", lim.max_bedrock_calls_per_minute), lim.max_retries, sleep)
+    # Model provider adapter (ADR 0004): config llm.provider. The per-minute cap and the call counter see
+    # every attempt, retries included, whichever provider is selected.
+    model_limiter = CallLimiter("model", lim.max_model_calls_per_minute)
+
+    def before_model_attempt() -> None:
+        model_limiter.acquire()
+        if counter:
+            counter.record("llm")
+
+    llm = create_llm_provider(cfg.llm, before_attempt=before_model_attempt, sleep=sleep)
+    scorer = DescriptionScorer(llm, model_limiter)
     tracker = IouTracker(lim.track_iou_threshold, lim.track_max_gap_seconds)
     faces = FaceSignal(cfg, rekognition, s3, dynamodb.Table(cfg.cases_table),
                        CallLimiter("rekognition-faces", lim.max_face_calls_per_minute), sleep)
@@ -84,7 +93,7 @@ def main() -> int:
             signal.signal(getattr(signal, name), _shutdown)
 
     lg.info("worker started", videoSeconds=round(source.duration, 2), videoFps=source.fps,
-            analysisFps=cfg.analysis_fps, region=cfg.region)
+            analysisFps=cfg.analysis_fps, region=cfg.region, modelProvider=f"{cfg.llm.provider}/{cfg.llm.model_id}")
     try:
         worker.run()
     finally:

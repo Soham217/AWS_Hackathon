@@ -63,6 +63,11 @@ Run 'Rekognition' {
 }
 
 Run 'Bedrock' {
+    # The model provider in use is config/detection.json llm.provider (ADR 0004); scripts\verify-llm.ps1 checks that one.
+    # This step checks Amazon Bedrock itself, which matters for switching back to it.
+    $det = Get-Content (Join-Path $root 'config\detection.json') -Raw | ConvertFrom-Json
+    $inUse = if ($det.PSObject.Properties['llm']) { $det.llm.provider } else { 'bedrock' }
+    Write-Host "          (model provider in use: $inUse; this step checks Bedrock, the switch-back target)"
     $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($img))
     $mT = Join-Path $tmp 'mt.json'; [IO.File]::WriteAllText($mT, '[{"role":"user","content":[{"text":"Reply with the single word: ready"}]}]')
     $mI = Join-Path $tmp 'mi.json'

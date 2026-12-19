@@ -4,6 +4,8 @@ export class AppError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    /** Optional machine-readable detail for the client, such as local_service_unreachable. Never contains user data. */
+    public readonly reason?: string,
   ) {
     super(message);
     this.name = 'AppError';

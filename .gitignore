@@ -22,3 +22,10 @@ zone-qr/
 # Demo footage is supplied by the team and not committed (see footage/README.md)
 footage/*
 !footage/README.md
+
+# Local transcriber (transcriber/): extra venvs, converted models, downloaded evaluation audio
+.venv-*/
+transcriber/models/
+transcriber/eval/audio/
+transcriber/eval/human/
+transcriber/eval/err_*.txt

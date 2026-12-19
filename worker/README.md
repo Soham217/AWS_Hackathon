@@ -2,7 +2,7 @@
 
 Python video worker. It plays a pre-recorded video in a loop and, while at least one Case is open, finds people in sampled frames, follows them as Sightings, scores each Candidate against the Portfolio and raises Match Alerts (description signal plus, when the Case has a reference photo, the face signal).
 
-It talks to DynamoDB, S3, Rekognition and Bedrock directly with boto3. There is no internal HTTP API and no shared secret. The backend only reads the results (`GET /api/alerts`).
+It talks to DynamoDB, S3 and Rekognition directly with boto3, and to the model provider through the adapter in `safehaven_worker/llm/` (config `llm.provider`: NVIDIA-hosted now, Amazon Bedrock later; contract in `backend/README.md`, "Model provider adapter", ADR 0004). There is no internal HTTP API and no shared secret. The backend only reads the results (`GET /api/alerts`).
 
 ## Setup (Windows PowerShell)
 
@@ -34,25 +34,25 @@ $env:AWS_PROFILE = 'safehaven'
 .\.venv\Scripts\python.exe -m pip_audit -r requirements.txt
 ```
 
-`tests/test_aws.py` downloads one public-domain photo (Wikimedia Commons, "Boy Scout directing pedestrian traffic, Seattle, ca 1925") into `worker/tmp/` (gitignored) and skips with a message when offline. Tests that need a Bedrock answer are written in full and skip with the exact account error (`ValidationException: Operation not allowed`) until invoke access opens.
+`tests/test_aws.py` downloads one public-domain photo (Wikimedia Commons, "Boy Scout directing pedestrian traffic, Seattle, ca 1925") into `worker/tmp/` (gitignored) and skips with a message when offline. Tests that need a model answer make real calls through the adapter and skip with the exact provider error if the call is blocked (today the NVIDIA image path answers `503 content safety screening is temporarily unavailable`). `tests/test_llm_*.py` cover the adapter: shared contract vectors, provider selection, key loading, retries, and real NVIDIA calls (skipped without `NVIDIA_API_KEY`).
 
 ## Loop semantics
 
 - **Playback**: the video position is `loopClock mod duration`, where `loopClock` is monotonic seconds since the worker started. The video therefore keeps looping on its native timeline with or without open Cases. Nothing is decoded while idle.
 - **Sampling**: grid points are `k / analysisFps` on the loop clock. A frame is decoded and analysed at a grid point only while a Case is open. If processing falls behind, missed grid points are skipped, never queued, so `analysisFps` is a ceiling.
 - **Open Cases**: `safehaven-cases` is scanned every `worker.casePollSeconds`. A Case counts as open when `status == open` and `expiresAt` is in the future (DynamoDB TTL can lag by hours).
-- **No open Case**: no S3, Rekognition or Bedrock call is made. Only the DynamoDB poll runs.
-- **Per analysed frame**: JPEG-encode, upload to every open Case's prefix, one Rekognition `DetectLabels` call (shared by all Cases), IoU tracker, then for each Person box (not smaller than `worker.minCropPixels`) and each open Case: crop, upload, one Bedrock Converse call, the face signal (see below), match decision, Sighting write, and a Match Alert plus annotated frame when the window rule holds.
+- **No open Case**: no S3, Rekognition or model call is made. Only the DynamoDB poll runs.
+- **Per analysed frame**: JPEG-encode, upload to every open Case's prefix, one Rekognition `DetectLabels` call (shared by all Cases), IoU tracker, then for each Person box (not smaller than `worker.minCropPixels`) and each open Case: crop, upload, one model call (`DescriptionScorer`, image plus Portfolio JSON), the face signal (see below), match decision, Sighting write, and a Match Alert plus annotated frame when the window rule holds.
 - **Wrap**: when the video wraps, tracks are reset because the scene jumps.
 - **After an alert**: the Sighting is not scored again (cost). A Sighting listed in the Case's `dismissedSightings` is never scored or alerted again.
 
 ## Cost caps and errors
 
-`worker.maxRekognitionCallsPerMinute` and `worker.maxBedrockCallsPerMinute` are sliding 60 second caps over every attempt, including retries. At the cap the frame or Candidate is skipped with a warning. Throttling and transient errors (`ThrottlingException`, `ServiceUnavailableException`, `ModelTimeoutException` and similar) are retried up to `worker.maxRetries` times with jittered exponential backoff. botocore's own retries are off, so the counts are exact. Any other error (for example the Bedrock account hold) is logged with its real message and the candidate is skipped; nothing is invented. The model answer is validated strictly (`scorer.parse_score`); off-schema output is rejected.
+`worker.maxRekognitionCallsPerMinute` and `worker.maxModelCallsPerMinute` (model calls per minute, any provider; the old key `worker.maxBedrockCallsPerMinute` still works as an alias) are sliding 60 second caps over every attempt, including retries. At the cap the frame or Candidate is skipped with a warning. Throttling and transient errors (HTTP 429, 5xx, timeouts, network errors; Bedrock `ThrottlingException`, `ServiceUnavailableException`, `ModelTimeoutException` and similar) are retried up to `worker.maxRetries` times with jittered exponential backoff. botocore's own retries are off, so the counts are exact. Any other error (for example a rejected key or a provider outage) is logged with its real message and the candidate is skipped; nothing is invented. The model answer is validated strictly (`scorer.validate_score`); off-schema output is rejected.
 
-Face calls have their own cap, `worker.maxFaceCallsPerMinute` (default 120). Worst case at defaults: 90 + 120 Rekognition and 60 Bedrock calls per minute. A Case without usable reference faces makes no face calls.
+Face calls have their own cap, `worker.maxFaceCallsPerMinute` (default 120). Worst case at defaults: 90 + 120 Rekognition and 60 model calls per minute. A Case without usable reference faces makes no face calls.
 
-Worst case for detection and scoring alone at defaults: 90 Rekognition and 60 Bedrock calls per minute. With one open Case and analysis at 1 fps the normal load is at most 60 and about (people per frame x 60).
+Worst case for detection and scoring alone at defaults: 90 Rekognition and 60 model calls per minute. With one open Case and analysis at 1 fps the normal load is at most 60 and about (people per frame x 60).
 
 ## Face signal (ticket 07, `face.py`)
 
@@ -113,4 +113,4 @@ Functions to extend:
 - The Drone positions come from the simulated GPS provider, so this is an estimate on simulated data.
 ## Several open Cases (ticket 11)
 
-All open Cases are served by one process and one frame loop. Per frame the worker uploads the frame to each Case's prefix, calls `DetectLabels` once (shared), tracks people once, then scores each Candidate once per open Case against that Case's own Portfolio. Sightings (`caseId` + `sightingId`), alerts, dismissals (`dismissedSightings` of that Case), S3 keys (`cases/<caseId>/...`) and face collections (`safehaven-<caseId>`) are per Case; the Sighting id is the same for every Case that sees the person. The cost caps are global: `maxRekognitionCallsPerMinute`, `maxBedrockCallsPerMinute` and `maxFaceCallsPerMinute` are one sliding-window limiter each for the whole worker, so three open Cases still make at most the capped number of calls per minute (more Cases just means more Candidates skipped with a warning at the cap). Normal Bedrock load is roughly `people per frame x open Cases x analysisFps x 60` calls per minute, so the cap, not the Case count, bounds the cost. Tests: `tests/test_multicase.py` (real Rekognition, S3 and DynamoDB; the Bedrock-dependent test skips with `ValidationException: Operation not allowed`).
+All open Cases are served by one process and one frame loop. Per frame the worker uploads the frame to each Case's prefix, calls `DetectLabels` once (shared), tracks people once, then scores each Candidate once per open Case against that Case's own Portfolio. Sightings (`caseId` + `sightingId`), alerts, dismissals (`dismissedSightings` of that Case), S3 keys (`cases/<caseId>/...`) and face collections (`safehaven-<caseId>`) are per Case; the Sighting id is the same for every Case that sees the person. The cost caps are global: `maxRekognitionCallsPerMinute`, `maxModelCallsPerMinute` and `maxFaceCallsPerMinute` are one sliding-window limiter each for the whole worker, so three open Cases still make at most the capped number of calls per minute (more Cases just means more Candidates skipped with a warning at the cap). Normal model call load is roughly `people per frame x open Cases x analysisFps x 60` calls per minute, so the cap, not the Case count, bounds the cost. Tests: `tests/test_multicase.py` (real Rekognition, S3 and DynamoDB; the model-dependent test skips with the exact provider error if the call is blocked).

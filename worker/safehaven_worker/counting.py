@@ -18,6 +18,10 @@ class CallCounter:
         client.meta.events.register("before-call.*.*", lambda model, **_: self._add(service, model.name))
         return client
 
+    def record(self, name: str, operation: str = "call") -> None:
+        """Counts a call made outside boto3 (the model provider adapter counts every attempt as `llm.call`)."""
+        self._add(name, operation)
+
     def _add(self, service: str, operation: str) -> None:
         with self._lock:
             self._counts[f"{service}.{operation}"] += 1

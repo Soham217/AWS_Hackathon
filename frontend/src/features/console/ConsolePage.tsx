@@ -4,6 +4,7 @@ import { SignIn } from './SignIn';
 import { OpenCases } from './OpenCases';
 import { FleetMapPanel } from './panels/FleetMapPanel';
 import { MatchAlertsPanel } from './panels/MatchAlertsPanel';
+import { ModelProviderBadge } from './ModelProviderBadge';
 
 /** Central Coordinator console. Requires a Cognito sign-in. */
 export function ConsolePage() {
@@ -39,6 +40,7 @@ export function ConsolePage() {
         <MatchAlertsPanel onUnauthorized={() => setSignedIn(false)} />
         <OpenCases onUnauthorized={() => setSignedIn(false)} />
       </main>
+      <ModelProviderBadge />
     </div>
   );
 }

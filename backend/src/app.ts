@@ -18,8 +18,9 @@ import { createTimeoutService } from './services/timeoutService';
 import { FleetSimulator } from './services/fleetSimulator';
 import { SimulatedGpsProvider } from './services/gpsProvider';
 import { createPhotoService } from './services/photoService';
+import { createLlmProvider } from './services/llm';
 import { createPortfolioExtractor } from './services/portfolioService';
-import { createTranscriptionProvider } from './services/transcriptionProvider';
+import { activeTranscriptionProvider, createTranscriptionProvider } from './services/transcriptionFactory';
 import type { TranscriptionProvider } from './services/transcriptionProvider';
 import { requireCoordinator } from './utils/auth';
 import { loadConfig } from './utils/config';
@@ -48,6 +49,9 @@ export const MAX_BODY_BYTES = '16kb';
 export function createApp(options: AppOptions = {}): express.Express {
   const config = options.config ?? loadConfig();
   const clients = createAwsClients(config.aws.region);
+  // Model provider adapter (ADR 0004): nvidia or bedrock, chosen by config/detection.json llm.provider.
+  const llm = createLlmProvider(config.detection);
+  logger.info('model provider', { provider: llm.provider, modelId: llm.modelId });
   const origins = options.corsOrigins ?? (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim());
 
   const zones = loadZones();
@@ -70,7 +74,7 @@ export function createApp(options: AppOptions = {}): express.Express {
     zones,
     security: createSnsSecurityNotifier(clients.sns, config.aws.snsTopicArn),
     parent: createSesParentNotifier(clients.ses, config.detection.notifications.sesSenderEmail),
-    announcements: createAnnouncementService(clients.bedrock, clients.polly, config.aws, config.detection),
+    announcements: createAnnouncementService(llm, clients.polly, config.aws, config.detection),
     deletion,
     audit,
   });
@@ -99,7 +103,8 @@ export function createApp(options: AppOptions = {}): express.Express {
     apiRoutes({
       cases,
       audit,
-      portfolios: createPortfolioExtractor(clients.bedrock, config.detection),
+      portfolios: createPortfolioExtractor(llm),
+      llm: { provider: llm.provider, modelId: llm.modelId },
       photos: createPhotoService(clients.s3, config.aws, config.detection),
       alerts: createAlertService(clients.docs, clients.s3, config.aws, config.detection),
       decisions: createDecisionService(clients.docs, config.aws, cases, options.confirmationHandler ?? confirmationHandler),
@@ -109,6 +114,7 @@ export function createApp(options: AppOptions = {}): express.Express {
       coordinatorOnly: requireCoordinator(config.aws.cognito),
       parentRateLimitPerMinute: options.parentRateLimitPerMinute ?? Number(process.env.PARENT_RATE_LIMIT_PER_MINUTE ?? 10),
       transcription: options.transcription ?? createTranscriptionProvider(clients, config.aws, config.detection),
+      transcriptionProviderName: activeTranscriptionProvider(config.detection),
       transcriptionRateLimitPerMinute: options.transcriptionRateLimitPerMinute ?? Number(process.env.TRANSCRIPTION_RATE_LIMIT_PER_MINUTE ?? 5),
     }),
   );
@@ -120,7 +126,7 @@ export function createApp(options: AppOptions = {}): express.Express {
 
 function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.reason ? { reason: err.reason } : {}) } });
     return;
   }
   const e = err as { type?: string; status?: number };

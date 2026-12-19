@@ -50,7 +50,7 @@ Sign in to `/console` with the user in `.secrets\coordinator-password.txt`.
 cd backend
 $env:AWS_PROFILE = 'safehaven'
 npm run test:unit      # pure functions, no AWS
-npm test               # unit + API tests against real DynamoDB, Cognito and Bedrock
+npm test               # unit + API tests against real DynamoDB, Cognito and the configured model provider
 npm run typecheck; npm run lint; npm run build
 cd ..\frontend; npm run lint; npm run build
 ```
@@ -64,6 +64,16 @@ This machine's Windows Application Control blocks native Node add-ons (`.node` f
 ## Status
 
 - Working against real AWS: DynamoDB (Cases), Cognito (Central Coordinator sign-in, JWT checks).
-- **Blocked on AWS access**: Amazon Bedrock invoke (Nova 2 Lite, `us.amazon.nova-2-lite-v1:0`) returns `ValidationException: Operation not allowed` because of an account-level hold. Creating a Case needs Portfolio extraction, so `POST /api/cases` currently returns 502 with that error, and the two Bedrock API tests fail with it. The code makes the real Converse call and will work once access is granted.
+- **Amazon Bedrock is blocked on AWS access**: Bedrock invoke (Nova 2 Lite, `us.amazon.nova-2-lite-v1:0`) returns `ValidationException: Operation not allowed` because of an account-level hold. The model now runs behind a provider adapter (ADR 0004) with an NVIDIA-hosted model as the interim provider (`llm.provider` in `config/detection.json`; key in `NVIDIA_API_KEY` or the gitignored `.secrets/nvidia.env`). Portfolio extraction and the Hindi announcement work through it. NVIDIA's image path was down (`503 content safety screening is temporarily unavailable`) when this was written, so the description score on images could not be run. Switching to Bedrock is one config line; it is a privacy trade-off to send crops to a third party, see `WRITEUP.md`.
 - **Blocked on AWS access**: Amazon Transcribe (subscription not active). Voice intake is ticket 12; typed descriptions are the channel until then, and the transcription provider returns a "not configured" error.
-- Ticket 06 (worker, written and tested against real Rekognition, S3 and DynamoDB): video loop and sampler, person detection and tracking, Sighting and Match Alert writers, GET /api/alerts, console Match Alerts panel. **Blocked on AWS access**: the Bedrock description score (same account hold as above), so no Match Alert can be raised yet. **Blocked on footage**: set `video.path` in config/detection.json (check the clip first with `scripts\check-footage.ps1`) to run the worker.
+- Ticket 06 (worker, written and tested against real Rekognition, S3 and DynamoDB): video loop and sampler, person detection and tracking, Sighting and Match Alert writers, GET /api/alerts, console Match Alerts panel. **Blocked on the model provider**: the description score needs an image answer (Bedrock hold, and the NVIDIA image outage above), so no Match Alert can be raised yet. **Blocked on footage**: set `video.path` in config/detection.json (check the clip first with `scripts\check-footage.ps1`) to run the worker.
+
+## Local voice transcription (optional)
+
+Voice descriptions are transcribed by a local Whisper service by default (`config/detection.json` `transcription.provider = "local-whisper"`). Start it in a second PowerShell window before the backend:
+
+```powershell
+.\scripts\start-transcriber.ps1        # first run: creates transcriber/.venv, installs, downloads ~1.1 GB of models
+```
+
+It listens on `127.0.0.1:8765` only. Without it the Parent page still works: voice input answers 503 and the Parent types the description. To use Amazon Transcribe instead, set `transcription.provider` to `amazon-transcribe`. Details: `transcriber/README.md`.

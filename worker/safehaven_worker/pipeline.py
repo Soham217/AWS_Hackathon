@@ -2,7 +2,7 @@
 
 Per sampled frame (only while at least one Case is open):
   encode -> upload under every open Case -> Rekognition DetectLabels (once, shared) -> IoU tracker ->
-  per Candidate and Case: crop, Bedrock description score, match decision, Sighting write ->
+  per Candidate and Case: crop, model description score, match decision, Sighting write ->
   Match Alert when the window rule holds.
 """
 
@@ -22,6 +22,7 @@ from .face import NO_FACE_SIGNAL, FaceSignal
 from .decision import SignalInputs, is_pass, match_score, window_alert
 from .detector import PersonDetector
 from .imaging import annotate_frame, crop_long_enough, crop_person, encode_jpeg
+from .llm.types import LlmConfigError, LlmOutputError, LlmProviderError
 from .resilience import CallBudgetExceeded
 from .scorer import DescriptionScorer, ScoreFormatError
 from .storage import FrameStore, annotated_key, crop_key, frame_key
@@ -129,7 +130,7 @@ class FrameAnalyzer:
             lg.warn("candidate skipped, call cap reached", reason=str(err))
             stats.skipped += 1
             return
-        except (ClientError, BotoCoreError, ScoreFormatError) as err:
+        except (ClientError, BotoCoreError, ScoreFormatError, LlmProviderError, LlmOutputError, LlmConfigError) as err:
             lg.error("description scoring failed", caseId=case.case_id, sightingId=sighting_id,
                      error=lg.describe_error(err))
             stats.skipped += 1

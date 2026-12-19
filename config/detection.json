@@ -10,10 +10,29 @@
     "trackMaxGapSeconds": 3,
     "casePollSeconds": 3,
     "maxRekognitionCallsPerMinute": 90,
+    "maxModelCallsPerMinute": 60,
     "maxBedrockCallsPerMinute": 60,
     "maxFaceCallsPerMinute": 120,
     "maxRetries": 4,
     "sightingHistoryFrames": 30
+  },
+  "llm": {
+    "provider": "nvidia",
+    "temperature": 0,
+    "nvidia": {
+      "modelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
+      "timeoutSeconds": 60,
+      "maxRetries": 2,
+      "jsonMode": true,
+      "enableThinking": false
+    },
+    "bedrock": {
+      "modelId": "us.amazon.nova-2-lite-v1:0",
+      "region": "us-east-1",
+      "timeoutSeconds": 60,
+      "maxRetries": 2
+    }
   },
   "bedrock": {
     "modelId": "us.amazon.nova-2-lite-v1:0",
@@ -47,7 +66,13 @@
   "announcementLanguage": "hi",
   "pollyVoice": "Kajal",
   "transcription": {
-    "enabled": true
+    "enabled": true,
+    "provider": "local-whisper",
+    "local": {
+      "url": "http://127.0.0.1:8765",
+      "timeoutSeconds": 120,
+      "resultTtlSeconds": 300
+    }
   },
   "notifications": {
     "sesSenderEmail": ""

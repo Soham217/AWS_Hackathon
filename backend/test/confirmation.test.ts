@@ -9,6 +9,7 @@ import sesv2 = require('@aws-sdk/client-sesv2');
 import { createApp } from '../src/app';
 import { createAwsClients } from '../src/services/awsClients';
 import { createAnnouncementService } from '../src/services/announcementService';
+import { createLlmProvider } from '../src/services/llm';
 import type { CaseService } from '../src/services/caseService';
 import { confirmedFrameKey, linkSeconds } from '../src/services/confirmationHandler';
 import type { ConfirmationOutcome } from '../src/services/confirmationHandler';
@@ -23,6 +24,7 @@ import { config, coordinatorToken, docs } from './helpers';
  * in full; their tests skip with the exact service error while the account blocks them.
  */
 const clients = createAwsClients(config.aws.region);
+const llm = createLlmProvider(config.detection);
 const bucket = config.aws.bucket;
 const created: string[] = [];
 const collectionPrefix = config.aws.rekognitionCollectionPrefix;
@@ -213,7 +215,7 @@ describe('Confirmation building blocks', () => {
   });
 
   it('Polly speaks a fixed Hindi sentence as mp3 with the configured voice', async () => {
-    const svc = createAnnouncementService(clients.bedrock, clients.polly, config.aws, config.detection);
+    const svc = createAnnouncementService(llm, clients.polly, config.aws, config.detection);
     const audio = await svc.speak('एक बच्चा मिल गया है। कृपया माता-पिता कार्यक्रम के कर्मचारियों से संपर्क करें।');
     expect(audio.mimeType).toBe('audio/mpeg');
     expect(audio.voiceId).toBe(config.detection.pollyVoice);
@@ -223,8 +225,8 @@ describe('Confirmation building blocks', () => {
     expect(isMp3).toBe(true);
   });
 
-  it('Bedrock composes a Hindi announcement from the Portfolio (blocked until the account allows Bedrock)', async (ctx) => {
-    const svc = createAnnouncementService(clients.bedrock, clients.polly, config.aws, config.detection);
+  it('the configured model provider composes a Hindi announcement from the Portfolio', async (ctx) => {
+    const svc = createAnnouncementService(llm, clients.polly, config.aws, config.detection);
     const result = await svc.announce({ portfolio, zoneLabelHi: 'मुख्य द्वार' });
     if (result.status === 'failed') {
       console.log(`BLOCKED (${result.stage}): ${result.error}`);
@@ -320,7 +322,7 @@ describe('Confirmation through the API (real AWS)', () => {
     } else {
       expect(['sent', 'failed']).toContain(outcome.emails.parent.status);
     }
-    // Announcement: real audio when Bedrock works, otherwise the real error and no invented text.
+    // Announcement: real audio when the model provider works, otherwise the real error and no invented text.
     if (outcome.announcement.status === 'ok') {
       expect(outcome.announcement.text).toMatch(/[\u0900-\u097F]/);
       expect(outcome.announcement.mimeType).toBe('audio/mpeg');

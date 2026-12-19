@@ -48,7 +48,7 @@ powershell -File deploy\create-fargate-service.ps1
 powershell -File scripts\smoke-test-deployed.ps1
 ```
 
-Then open the Amplify URL, sign in at `/console` (password in `.secrets\coordinator-password.txt`) and create a Case at `/report`. Note: Case creation needs Bedrock access, which is blocked at account level until granted (see README status).
+Then open the Amplify URL, sign in at `/console` (password in `.secrets\coordinator-password.txt`) and create a Case at `/report`. Note: Case creation needs the model provider (`llm.provider` in `config/detection.json`): NVIDIA-hosted while Bedrock invoke is blocked on the account (ADR 0004). The task needs `NVIDIA_API_KEY` in its environment, injected from AWS Secrets Manager or SSM (add a `secrets` entry with `valueFrom` to the container definition and `secretsmanager:GetSecretValue` to the task execution role). The key is never baked into the image and `.secrets/` is dockerignored; in the container the `.secrets/nvidia.env` fallback is disabled. Without it, model calls fail with `NVIDIA_API_KEY is not set`.
 
 ## How the ticket criteria are met
 
@@ -98,3 +98,13 @@ The service runs exactly one task (min = max = 1) because the simulator keeps dr
 - Express Mode output shape: the script reads `activeConfigurations[].ingressPaths[].endpoint`. If the field differs, run `aws ecs describe-express-gateway-service --service-arn <arn>` and copy the URL into `deploy.apiUrl`.
 - Express Mode puts tasks in default VPC subnets with public IPs. The `safehaven-app-task` role needs the policy it already has for DynamoDB, S3, Bedrock, etc.
 - The worker entry point is assumed to be `python -m safehaven_worker` (ticket 06). Adjust `entrypoint.sh` if it differs.
+
+## Voice transcription: local Whisper sidecar or Amazon Transcribe
+
+`config/detection.json` `transcription.provider` chooses the implementation (default `local-whisper`). Details and measurements are in `transcriber/README.md`.
+
+- **Amazon Transcribe**: set `"provider": "amazon-transcribe"` and redeploy the config. No code change. Needs the account's Transcribe subscription and the task role's `transcribe:*` permissions that ticket 12 already uses. This is the stateless option and the one to use if the API ever runs more than one task.
+- **Local Whisper as a sidecar**: add a second container to the Fargate task definition, built from `transcriber/` (Python 3.12 slim, `pip install -r requirements.txt`, models baked in or cached on a volume, `python -m safehaven_transcriber`, `TRANSCRIBER_HOST=0.0.0.0` only if the port is not exposed outside the task). Containers in one task share `127.0.0.1`, so `transcription.local.url` stays `http://127.0.0.1:8765`. Do not add a load-balancer listener for it: the service has no authentication.
+- **Sizing (measured on a laptop, not on Fargate)**: about 1.1 GB of RAM at peak, 1.07 GB of models on disk, 12 to 18 s for a 12 s clip with 12 throttled CPU threads. Plan at least 2 vCPU and 4 GB for the combined task, and expect slower transcription on 1 to 2 vCPU. Fargate has no GPU.
+- **Same container**: `deploy/entrypoint.sh` starts `python3 -m safehaven_transcriber` from `/app/transcriber` when `TRANSCRIBER_ENABLED=true` (default `false`, so nothing changes today). `deploy/Dockerfile` does not copy `transcriber/` or install its packages yet, so enabling it needs that image change first (about +0.4 GB of packages and +1.1 GB of models).
+- The API keeps pending transcription results in its own memory, which is fine for the single-task service and is why the Transcribe provider is the safer choice if the service is scaled out.

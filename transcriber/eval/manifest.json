@@ -1,0 +1,38 @@
+[
+ {
+  "file": "hi_kajal_short.ogg",
+  "language": "hi",
+  "reference": "लाल जैकेट और नीला बैग वाला छह साल का लड़का",
+  "source": "Amazon Polly Kajal hi-IN"
+ },
+ {
+  "file": "hi_kajal_long.ogg",
+  "language": "hi",
+  "reference": "मेरा बेटा छह साल का है। उसने लाल जैकेट और नीली जीन्स पहनी है। उसके पास नीला बैग है। वह आखिरी बार मुख्य द्वार के पास दिखा था। कृपया उसे जल्दी ढूंढने में मदद करें।",
+  "source": "Amazon Polly Kajal hi-IN"
+ },
+ {
+  "file": "en_joanna_short.ogg",
+  "language": "en",
+  "reference": "a six year old boy in a red jacket with a blue backpack",
+  "source": "Amazon Polly Joanna en-US"
+ },
+ {
+  "file": "en_joanna_long.ogg",
+  "language": "en",
+  "reference": "My son is six years old. He is wearing a red jacket and blue jeans. He has a blue backpack. He was last seen near the main gate. Please help us find him quickly.",
+  "source": "Amazon Polly Joanna en-US"
+ },
+ {
+  "file": "en_kajal_short.ogg",
+  "language": "en",
+  "reference": "a six year old boy in a red jacket with a blue backpack",
+  "source": "Amazon Polly Kajal en-IN"
+ },
+ {
+  "file": "en_kajal_long.ogg",
+  "language": "en",
+  "reference": "My son is six years old. He is wearing a red jacket and blue jeans. He has a blue backpack. He was last seen near the main gate. Please help us find him quickly.",
+  "source": "Amazon Polly Kajal en-IN"
+ }
+]

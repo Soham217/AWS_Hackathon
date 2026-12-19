@@ -1,0 +1,66 @@
+{
+  "_comment": "Shared contract vectors for the model provider adapter (backend/README.md, 'Model provider adapter'). Read by backend/test/unit/llmContract.test.ts and worker/tests/test_llm_contract.py. Each case is a request shape and the normalised output both implementations must produce. Nothing here mocks a provider.",
+  "structuredSystemPrompt": [
+    {
+      "name": "schema is appended after a blank line, compact JSON, key order kept",
+      "systemPrompt": "Output ONLY one JSON object.",
+      "jsonSchema": { "type": "object", "required": ["score", "reasoning"], "properties": { "score": { "type": "integer", "minimum": 0, "maximum": 100 }, "reasoning": { "type": "string" } }, "additionalProperties": false },
+      "expected": "Output ONLY one JSON object.\n\nThe JSON object must conform to this JSON Schema:\n{\"type\":\"object\",\"required\":[\"score\",\"reasoning\"],\"properties\":{\"score\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":100},\"reasoning\":{\"type\":\"string\"}},\"additionalProperties\":false}"
+    },
+    {
+      "name": "non-ASCII text is kept as is",
+      "systemPrompt": "Hindi: \u0932\u093e\u0932",
+      "jsonSchema": { "type": "object", "description": "\u0932\u093e\u0932" },
+      "expected": "Hindi: \u0932\u093e\u0932\n\nThe JSON object must conform to this JSON Schema:\n{\"type\":\"object\",\"description\":\"\u0932\u093e\u0932\"}"
+    }
+  ],
+  "chatMessages": [
+    {
+      "name": "text only: system then user string",
+      "systemPrompt": "S",
+      "userText": "U",
+      "images": [],
+      "expected": [ { "role": "system", "content": "S" }, { "role": "user", "content": "U" } ]
+    },
+    {
+      "name": "no system prompt: user message only",
+      "systemPrompt": null,
+      "userText": "U",
+      "images": [],
+      "expected": [ { "role": "user", "content": "U" } ]
+    },
+    {
+      "name": "images come first as data URLs, then the text",
+      "systemPrompt": "S",
+      "userText": "U",
+      "images": [ { "base64": "AQID", "mime": "image/jpeg" }, { "base64": "BAUG", "mime": "image/png" } ],
+      "expected": [
+        { "role": "system", "content": "S" },
+        { "role": "user", "content": [
+          { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,AQID" } },
+          { "type": "image_url", "image_url": { "url": "data:image/png;base64,BAUG" } },
+          { "type": "text", "text": "U" }
+        ] }
+      ]
+    }
+  ],
+  "extractJson": [
+    { "name": "plain object", "raw": "{\"a\":1}", "expected": { "a": 1 } },
+    { "name": "surrounding whitespace", "raw": "  \n{\"a\":[1,2]}\n ", "expected": { "a": [1, 2] } },
+    { "name": "one json code fence", "raw": "```json\n{\"a\":true}\n```", "expected": { "a": true } },
+    { "name": "one bare code fence", "raw": "```\n{\"a\":null}\n```", "expected": { "a": null } },
+    { "name": "leading reasoning block is dropped", "raw": "<think>let me see</think>\n{\"a\":\"b\"}", "expected": { "a": "b" } },
+    { "name": "non-ASCII values survive", "raw": "{\"a\":\"\u0932\u093e\u0932\"}", "expected": { "a": "\u0932\u093e\u0932" } },
+    { "name": "empty text", "raw": "", "finishReason": "length", "expectedError": "empty" },
+    { "name": "only a reasoning block", "raw": "<think>no answer</think>", "expectedError": "empty" },
+    { "name": "prose around the JSON is not repaired", "raw": "Sure! Here it is: {\"a\":1}", "expectedError": "invalid_json" },
+    { "name": "trailing comma is not repaired", "raw": "{\"a\":1,}", "expectedError": "invalid_json" },
+    { "name": "truncated JSON", "raw": "{\"a\":", "expectedError": "invalid_json" }
+  ],
+  "sanitise": [
+    { "name": "bearer token", "message": "bad header Authorization: Bearer abc.DEF-123_xyz", "secrets": [], "expected": "bad header Authorization: Bearer [redacted]" },
+    { "name": "the configured key", "message": "key supplied was SECRET-KEY-VALUE-1234 and failed", "secrets": ["SECRET-KEY-VALUE-1234"], "expected": "key supplied was [redacted] and failed" },
+    { "name": "nvapi style key", "message": "invalid nvapi-AbC_123-xyz token", "secrets": [], "expected": "invalid [redacted] token" },
+    { "name": "image data url", "message": "bad image data:image/jpeg;base64,AAAABBBBCCCC== here", "secrets": [], "expected": "bad image [image data removed] here" }
+  ]
+}

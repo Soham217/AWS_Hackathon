@@ -9,8 +9,8 @@ const clone = () => structuredClone(detection);
 describe('detection config validation', () => {
   it('accepts the shipped config/detection.json', () => {
     const parsed = parseDetectionConfig(detection);
-    expect(parsed.bedrock.modelId).toBe('us.amazon.nova-2-lite-v1:0');
-    expect(parsed.bedrock.temperature).toBe(0);
+    expect(parsed.bedrock?.modelId).toBe('us.amazon.nova-2-lite-v1:0');
+    expect(parsed.bedrock?.temperature).toBe(0);
     expect(parsed.window).toEqual({ size: 5, requiredPasses: 3 });
   });
 

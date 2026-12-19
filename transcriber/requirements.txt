@@ -1,0 +1,13 @@
+# Runtime. Pinned to the versions tested on Python 3.14 / Windows x64 (all have binary wheels, nothing compiles).
+faster-whisper==1.2.1
+ctranslate2==4.9.4
+av==19.1.0
+numpy==2.5.5
+onnxruntime==1.32.0
+huggingface-hub==2.8.0
+tokenizers==0.23.3
+fastapi==0.168.3
+starlette==1.11.1
+uvicorn==0.58.0
+python-multipart==0.0.37
+pydantic==2.14.4

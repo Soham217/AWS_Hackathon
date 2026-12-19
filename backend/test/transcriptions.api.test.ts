@@ -11,10 +11,17 @@ let app: RunningApp;
 let limited: RunningApp;
 let disabled: RunningApp;
 
+const withTranscription = (over: Partial<typeof config.detection.transcription>) => ({
+  ...config,
+  detection: { ...config.detection, transcription: { ...config.detection.transcription, ...over } },
+});
+
 beforeAll(async () => {
-  app = await startApp({ transcriptionRateLimitPerMinute: 100 });
-  limited = await startApp({ transcriptionRateLimitPerMinute: 2 });
-  disabled = await startApp({ config: { ...config, detection: { ...config.detection, transcription: { enabled: false } } } });
+  // The default provider is local-whisper. These ticket 12 tests exercise Amazon Transcribe, so they select it explicitly.
+  const amazon = withTranscription({ provider: 'amazon-transcribe' });
+  app = await startApp({ config: amazon, transcriptionRateLimitPerMinute: 100 });
+  limited = await startApp({ config: amazon, transcriptionRateLimitPerMinute: 2 });
+  disabled = await startApp({ config: withTranscription({ enabled: false }) });
 });
 afterAll(async () => {
   await Promise.all([app.close(), limited.close(), disabled.close()]);

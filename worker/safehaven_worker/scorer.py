@@ -1,4 +1,4 @@
-"""Description signal: Bedrock Converse (Nova 2 Lite) scores a Candidate crop against a Portfolio.
+"""Description signal: the configured model provider (NVIDIA-hosted or Amazon Bedrock Nova 2 Lite) scores a Candidate crop against a Portfolio.
 
 The model answers in a fixed JSON schema at temperature 0. The answer is validated strictly: anything
 off-schema raises ``ScoreFormatError`` and is never repaired or filled in.
@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .resilience import CallLimiter, call_with_retry
+from .llm import LlmImage, LlmOutputError, LlmProvider
+from .resilience import CallLimiter
 
 OUTPUT_SHAPE = """{
   "score": <integer 0 to 100, how well the person in the photo fits the description>,
@@ -74,6 +74,11 @@ def parse_score(text: str) -> DescriptionScore:
         data = json.loads(raw)
     except json.JSONDecodeError as err:
         raise ScoreFormatError(f"Model output is not valid JSON: {err.msg}") from err
+    return validate_score(data)
+
+
+def validate_score(data: Any) -> DescriptionScore:
+    """Strictly validates the JSON the model returned (already parsed by the adapter). Nothing is repaired."""
     if not isinstance(data, dict):
         raise ScoreFormatError("Model output must be a JSON object")
     if set(data) != {"score", "attributes", "reasoning"}:
@@ -100,36 +105,54 @@ def parse_score(text: str) -> DescriptionScore:
     return DescriptionScore(float(score), tuple(parsed), reasoning.strip())
 
 
+SCORE_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "attributes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "minLength": 1},
+                    "expected": {"type": "string", "minLength": 1},
+                    "observed": {"type": "string", "minLength": 1},
+                    "match": {"enum": [True, False, "unknown"]},
+                },
+                "required": ["name", "expected", "observed", "match"],
+                "additionalProperties": False,
+            },
+        },
+        "reasoning": {"type": "string", "minLength": 1},
+    },
+    "required": ["score", "attributes", "reasoning"],
+    "additionalProperties": False,
+}
+
+
 class DescriptionScorer:
-    def __init__(self, bedrock_runtime: Any, model_id: str, temperature: float, limiter: CallLimiter,
-                 max_retries: int, sleep: Callable[[float], None]) -> None:
-        self._client = bedrock_runtime
-        self._model_id = model_id
-        self._temperature = temperature
-        self._limiter = limiter
-        self._max_retries = max_retries
-        self._sleep = sleep
+    """Scores a Candidate crop against a Portfolio through the model provider adapter (config ``llm``).
+
+    The adapter counts every attempt against the per-minute cap and retries 429/5xx/timeouts with backoff;
+    this class only builds the request and validates the answer strictly.
+    """
+
+    def __init__(self, llm: LlmProvider, limiter: CallLimiter | None = None) -> None:
+        self._llm = llm
+        self._limiter = limiter  # the cap the adapter enforces; kept for inspection
 
     def score(self, crop_jpeg: bytes, portfolio: dict[str, Any]) -> DescriptionScore:
-        """One Converse call: the crop image plus the Portfolio JSON. Errors surface unchanged."""
-        request = {
-            "modelId": self._model_id,
-            "system": [{"text": SYSTEM_PROMPT}],
-            "messages": [{
-                "role": "user",
-                "content": [
-                    {"image": {"format": "jpeg", "source": {"bytes": crop_jpeg}}},
-                    {"text": f"Description of the missing child (JSON):\n{portfolio_for_prompt(portfolio)}"},
-                ],
-            }],
-            "inferenceConfig": {"temperature": self._temperature, "maxTokens": 1200},
-        }
-        response = call_with_retry(
-            lambda: self._client.converse(**request), self._limiter, self._max_retries, self._sleep,
-            what="bedrock.Converse",
-        )
-        blocks = response.get("output", {}).get("message", {}).get("content", [])
-        text = next((b["text"] for b in blocks if isinstance(b.get("text"), str)), None)
-        if not text:
-            raise ScoreFormatError(f"Bedrock returned no text (stopReason={response.get('stopReason', 'unknown')})")
-        return parse_score(text)
+        """One model call: the crop image plus the Portfolio JSON. Errors surface unchanged."""
+        try:
+            data = self._llm.generate_structured(
+                task="description-score",
+                system_prompt=SYSTEM_PROMPT,
+                user_text=f"Description of the missing child (JSON):\n{portfolio_for_prompt(portfolio)}",
+                images=[LlmImage(crop_jpeg, "image/jpeg")],
+                json_schema=SCORE_JSON_SCHEMA,
+                max_tokens=1200,
+            )
+        except LlmOutputError as err:
+            raise ScoreFormatError(str(err)) from err
+        return validate_score(data)

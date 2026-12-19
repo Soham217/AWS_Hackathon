@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from .decision import MatchConfig
+from .llm.config import LlmSettings, resolve_llm_settings
+from .llm.types import LlmConfigError
 
 
 class ConfigError(Exception):
@@ -69,6 +71,27 @@ def _str(obj: dict[str, Any], dotted: str, file: str, allow_empty: bool = False)
     return v
 
 
+
+def _model_calls_cap(det: dict[str, Any], file: str) -> int:
+    """``worker.maxModelCallsPerMinute`` (preferred) or the deprecated ``worker.maxBedrockCallsPerMinute``."""
+    worker = det.get("worker") if isinstance(det.get("worker"), dict) else {}
+    new, old = "maxModelCallsPerMinute" in worker, "maxBedrockCallsPerMinute" in worker
+    if not new and not old:
+        raise ConfigError(f"Invalid {file}: missing key 'worker.maxModelCallsPerMinute'")
+    new_v = int(_num(det, "worker.maxModelCallsPerMinute", file, 1, integer=True)) if new else None
+    old_v = int(_num(det, "worker.maxBedrockCallsPerMinute", file, 1, integer=True)) if old else None
+    if new_v is not None and old_v is not None and new_v != old_v:
+        raise ConfigError(f"Invalid {file}: worker.maxModelCallsPerMinute and the deprecated "
+                          "worker.maxBedrockCallsPerMinute differ: remove the deprecated key")
+    return new_v if new_v is not None else int(old_v)  # type: ignore[arg-type]
+
+
+def _llm(det: dict[str, Any], file: str) -> LlmSettings:
+    try:
+        return resolve_llm_settings(det)
+    except LlmConfigError as err:
+        raise ConfigError(f"Invalid {file}: {err}") from err
+
 @dataclass(frozen=True)
 class WorkerLimits:
     person_min_confidence: float
@@ -78,7 +101,7 @@ class WorkerLimits:
     track_max_gap_seconds: float
     case_poll_seconds: float
     max_rekognition_calls_per_minute: int
-    max_bedrock_calls_per_minute: int
+    max_model_calls_per_minute: int
     max_face_calls_per_minute: int
     max_retries: int
     sighting_history_frames: int
@@ -101,8 +124,7 @@ class WorkerConfig:
     cases_table: str
     sightings_table: str
     match_alerts_table: str
-    bedrock_model_id: str
-    bedrock_temperature: float
+    llm: LlmSettings
     match: MatchConfig
     analysis_fps: float
     video_path: str  # may be empty until the footage is supplied; the worker refuses to start then
@@ -151,7 +173,7 @@ def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> W
         track_max_gap_seconds=_num(det, "worker.trackMaxGapSeconds", d, positive=True),
         case_poll_seconds=_num(det, "worker.casePollSeconds", d, positive=True),
         max_rekognition_calls_per_minute=int(_num(det, "worker.maxRekognitionCallsPerMinute", d, 1, integer=True)),
-        max_bedrock_calls_per_minute=int(_num(det, "worker.maxBedrockCallsPerMinute", d, 1, integer=True)),
+        max_model_calls_per_minute=_model_calls_cap(det, d),
         max_face_calls_per_minute=int(_num(det, "worker.maxFaceCallsPerMinute", d, 1, integer=True)),
         max_retries=int(_num(det, "worker.maxRetries", d, 0, 10, integer=True)),
         sighting_history_frames=int(_num(det, "worker.sightingHistoryFrames", d, 1, integer=True)),
@@ -175,8 +197,7 @@ def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> W
         cases_table=_str(aws, "tables.cases", a),
         sightings_table=_str(aws, "tables.sightings", a),
         match_alerts_table=_str(aws, "tables.matchAlerts", a),
-        bedrock_model_id=_str(det, "bedrock.modelId", d),
-        bedrock_temperature=_num(det, "bedrock.temperature", d, 0, 1),
+        llm=_llm(det, d),
         match=match,
         analysis_fps=_num(det, "analysisFps", d, positive=True),
         video_path=_str(det, "video.path", d, allow_empty=True),

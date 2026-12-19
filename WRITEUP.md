@@ -19,24 +19,24 @@ The example venue data is a winter fair ground in Jaipur (`config/zones.json`, `
 ## What it does, end to end
 
 ```
- Parent phone ──QR──> report page (Amplify) ──> API (Fargate) ──> Case + Portfolio (DynamoDB, Bedrock)
+ Parent phone ──QR──> report page (Amplify) ──> API (Fargate) ──> Case + Portfolio (DynamoDB, model provider)
                                                     │
                                     Drone dispatched toward the last-seen point (simulated GPS)
                                                     │
  real drone footage (looped file) ──> worker: people (Rekognition) ──> face signal (Rekognition)
-                                                    │                 description signal (Bedrock)
+                                                    │                 description signal (model provider)
                                           Match Score = configured weights x signals
                                                     │
                           Match Alert: ranked, annotated frame, both signals, reasoning, estimated location
                                                     │
                        Central Coordinator confirms (a person always decides) or dismisses
                                                     │
-        email to security (SNS) and Parent (SES) ── Hindi announcement (Bedrock + Polly) ── Drone returns ── data deleted
+        email to security (SNS) and Parent (SES) ── Hindi announcement (model provider + Polly) ── Drone returns ── data deleted
 ```
 
 1. The Parent's description becomes a structured **Portfolio** (clothing, colours, backpack, height, age, other details). The Parent can correct it before sending.
 2. While any **Case** is open, the worker samples frames of the footage (default 1 per second), finds people with Rekognition, follows each person across frames as a **Sighting**, and scores each **Candidate** against the Portfolio. No frames are analysed when no Case is open.
-3. The **Match Score** blends a face similarity (Rekognition, only when there is a reference photo and a usable face) with a description score (Bedrock Nova 2 Lite, with per-attribute reasoning). Without a photo or a usable face, the description score alone decides (ADR 0003).
+3. The **Match Score** blends a face similarity (Rekognition, only when there is a reference photo and a usable face) with a description score (a vision-language model through the provider adapter: NVIDIA-hosted now, Amazon Bedrock Nova 2 Lite later, with per-attribute reasoning). Without a photo or a usable face, the description score alone decides (ADR 0003).
 4. A **Match Alert** is raised only when 3 of the last 5 frames of one Sighting pass the threshold, so one bad frame does not raise an alarm.
 5. The **Central Coordinator** sees alerts ranked by Match Score, with the boxed frame, face similarity and description score shown separately, the reasoning, and an estimated location with an error radius on a map.
 6. **Confirmation** sends the emails, plays a Hindi announcement in the coordinator's browser, returns the **Drone** to patrol and deletes the Case's data. **Dismissal** keeps the Case open and the same Sighting does not re-alert immediately.
@@ -64,7 +64,7 @@ Nothing is mocked, stubbed or replaced by canned output. Where an AWS service re
 | **Amazon Rekognition** `DetectLabels` | Finds Person boxes in each sampled frame | Worker, every analysed frame |
 | **Amazon Rekognition** `DetectFaces` | Checks face size, sharpness, brightness and pose before using a face | Worker, per Candidate, when the Case has a photo |
 | **Amazon Rekognition** `IndexFaces`, `SearchFacesByImage` | Builds a per-Case face collection from the reference photos and finds the best face similarity for a Candidate | Worker, face signal |
-| **Amazon Bedrock** (Nova 2 Lite) | Turns the Parent's words into the Portfolio; scores how well a Candidate crop fits it and explains why; writes the Hindi announcement text | Case creation, every scored Candidate, Confirmation |
+| **Amazon Bedrock** (Nova 2 Lite) | The target model provider for three jobs: turn the Parent's words into the Portfolio, score how well a Candidate crop fits it (with reasons), write the Hindi announcement text. **Bedrock invoke is blocked on our account, so the build runs on an NVIDIA-hosted model behind a provider adapter (ADR 0004); switching back is one config line, llm.provider.** | Case creation, every scored Candidate, Confirmation |
 | **Amazon SNS** | Publishes the security email to the topic `safehaven-alerts` | Confirmation |
 | **Amazon SES** | Emails the Parent (SNS cannot email an address that has not confirmed a subscription) | Confirmation |
 | **Amazon Polly** (voice Kajal, Hindi, neural) | Speaks the announcement | Confirmation, played in the console |
@@ -86,6 +86,7 @@ The deployed stack uses the AWS service names above as built by `deploy/`. **[TE
 - **The retained-frames trade-off (ADR 0002).** To keep the analysis fully reviewable we store every frame and video chunk the worker analyses, not only frames that produced a Match Alert. **This includes the faces of bystanders, kept for up to 24 hours.** We chose this on purpose and we disclose it here rather than claim minimal retention. A more privacy-protective design (keep only matching frames) was considered and rejected for this build.
 - **Links.** Every link in an alert or email is a presigned S3 link capped at the configured lifetime (default 15 minutes, never more than 24 hours). Links are minted in one place and never logged. The confirmed frame is the one object that outlives Confirmation, for the email link, and it expires within about a day.
 - **Audit log.** Records who viewed or acted on which Case: ids, action names, statuses, timestamps and error codes. A sanitiser drops keys that could hold personal data (email, text, photo, description, names), and a test checks the rule. The log is not deleted with the Case; its rows expire within 24 hours.
+- **Third-party model provider (interim).** Amazon Bedrock invoke is blocked on our AWS account, so for now the vision and language model is hosted by **NVIDIA** (integrate.api.nvidia.com), not in our own AWS account. **This is a privacy trade-off.** Two kinds of data leave AWS for NVIDIA's cloud on every model call: the **Portfolio text** (clothing, colours, age, hair, as extracted from the Parent's description) and, for each scored Candidate, a **cropped image of a person seen in the footage, which can be a bystander, including a child**. The Parent's email, photo keys and reference photos are never sent, and nothing is sent unless a Case is open. We have not reviewed NVIDIA's retention or training terms for this API and make no claim about them. With Amazon Bedrock the same data would stay inside this AWS account. The adapter makes the switch back a one-line change (llm.provider in config/detection.json). The hackathon's AWS requirement is still met by S3, KMS, Rekognition, SNS, SES, Polly, Transcribe, Cognito, DynamoDB, Amplify, ECS/Fargate, ECR, CloudWatch and IAM. See [docs/adr/0004-model-provider-adapter-nvidia-interim.md](docs/adr/0004-model-provider-adapter-nvidia-interim.md). **Do not run this against real families on the NVIDIA provider.**
 - **Access.** Buckets are private. Only a signed-in Central Coordinator can read Cases, alerts, photos and the audit log. A Parent gets a one-time upload token for their own Case, and only its hash is stored.
 - **Notice, not consent.** The report page shows one short notice that details and photos are used only to find the child and are deleted within 24 hours or when the child is found. There is no consent checkbox. That was a product decision.
 - **No compliance claim.** India's Digital Personal Data Protection Act, 2023 contains rules on children's personal data. **We have not verified how they apply to this project, and we make no claim of legal compliance.** Anyone running this at a real event would need legal advice first.
@@ -133,8 +134,8 @@ The deployed stack uses the AWS service names above as built by `deploy/`. **[TE
 | `faceQuality.minSharpness`, `minBrightness`, `maxPoseYaw`, `minConfidence` | 40, 30, 45, 90 | Other face-quality limits |
 | `analysisFps` | 1 | Analysed frames per second while a Case is open |
 | `caseTimeoutMinutes` | 30 | A Case closes and its data is deleted after this |
-| `worker.maxRekognitionCallsPerMinute`, `maxBedrockCallsPerMinute`, `maxFaceCallsPerMinute` | 90, 60, 120 | Hard cost caps |
-| `bedrock.modelId`, `bedrock.temperature` | Nova 2 Lite, 0 | Model for Portfolio, description score and announcement |
+| `worker.maxRekognitionCallsPerMinute`, `maxModelCallsPerMinute` (alias `maxBedrockCallsPerMinute`), `maxFaceCallsPerMinute` | 90, 60, 120 | Hard cost caps |
+| `llm.provider`, `llm.nvidia.*`, `llm.bedrock.*`, `llm.temperature` | `nvidia`, see file, 0 | Model provider and model for Portfolio, description score and announcement (deprecated aliases `bedrock.modelId`, `bedrock.temperature` still read) |
 | `presignedUrlSeconds` | 900 | Lifetime of presigned links |
 | `audit.retentionHours` | 24 | Audit log lifetime (24 maximum) |
 | `video.path` | empty | The pre-recorded footage the worker loops |

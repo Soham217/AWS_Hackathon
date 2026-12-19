@@ -5,6 +5,7 @@ import type { AuditService } from '../services/auditService';
 import type { CaseService } from '../services/caseService';
 import type { DecisionService } from '../services/decisionService';
 import type { FleetSimulator } from '../services/fleetSimulator';
+import type { LlmInfo } from '../services/llm';
 import type { PhotoService } from '../services/photoService';
 import type { PortfolioExtractor } from '../services/portfolioService';
 import type { TranscriptionProvider } from '../services/transcriptionProvider';
@@ -27,11 +28,15 @@ export interface RouteDeps {
   audit: AuditService;
   decisions: DecisionService;
   zones: Zone[];
+  /** Which model provider and model are in use (shown by GET /api/health). */
+  llm: LlmInfo;
   fleet: FleetSimulator;
   simulation: SimulationConfig;
   coordinatorOnly: RequestHandler;
   parentRateLimitPerMinute: number;
   transcription: TranscriptionProvider;
+  /** Reported by GET /api/health: 'local-whisper', 'amazon-transcribe', 'none' or 'disabled'. */
+  transcriptionProviderName?: string;
   /** Ticket 12: stricter limit on creating and starting voice transcriptions (per IP). */
   transcriptionRateLimitPerMinute: number;
 }
@@ -39,7 +44,7 @@ export interface RouteDeps {
 /** Mounted at /api. Later tickets add one router file per feature and register it here. */
 export function apiRoutes(deps: RouteDeps): express.Router {
   const router = express.Router();
-  router.use(healthRoutes(deps.audit));
+  router.use(healthRoutes(deps.audit, { llm: deps.llm, transcriptionProvider: deps.transcriptionProviderName }));
   router.use(auditRoutes(deps));
   router.use(alertRoutes(deps.alerts, deps.cases, deps));
   router.use(decisionRoutes(deps.decisions, deps));
