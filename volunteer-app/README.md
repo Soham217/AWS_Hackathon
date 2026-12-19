@@ -88,6 +88,8 @@ src/theme.ts               colour, type, spacing, radii tokens
 ```powershell
 npx tsc --noEmit
 npx expo export --platform web
+npx expo export --platform android --output-dir ..\..\tmp\android
+npx expo export --platform ios --output-dir ..\..\tmp\ios
 ```
 
 The backend volunteer API is covered by `backend/test/volunteers.test.ts` (service against real DynamoDB
@@ -95,6 +97,10 @@ and S3), `backend/test/volunteers.api.test.ts` (HTTP routes) and `backend/test/u
 (the Confirmation → mission dispatch hook).
 
 ## Known limits
+
+- Deployment: the backend task role needs DynamoDB access to `safehaven-volunteers` (the table exists in the
+  development account; the local user can read and write it). TTL is not enabled on it, so missions expire
+  by the `expiresAt` filter in the service.
 
 - Dispatch reaches the app through 5 s polling. A local notification fires for a new mission while the app
   is open; there is no push service (Expo push tokens and an APNs/FCM project would be the next step).
