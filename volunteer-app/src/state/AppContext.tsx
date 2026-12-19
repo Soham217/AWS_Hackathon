@@ -67,7 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
 
   const sessionRef = useRef<Session | null>(null);
   const apiUrlRef = useRef(apiUrl);

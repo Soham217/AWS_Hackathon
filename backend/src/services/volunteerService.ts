@@ -329,8 +329,10 @@ export function createVolunteerService(deps: {
     async updateProfile(volunteerId, patch) {
       const sets = ['lastSeenAt = :seen'];
       const values: Record<string, unknown> = { ':seen': nowIso() };
+      const names: Record<string, string> = {};
       if (patch.availability) {
         sets.push('#availability = :availability');
+        names['#availability'] = 'availability';
         values[':availability'] = patch.availability;
       }
       if (patch.lastLocation) {
@@ -343,7 +345,7 @@ export function createVolunteerService(deps: {
           Key: { pk: profilePk(volunteerId), sk: 'PROFILE' },
           UpdateExpression: `SET ${sets.join(', ')}`,
           ConditionExpression: 'attribute_exists(pk)',
-          ExpressionAttributeNames: { '#availability': 'availability' },
+          ...(Object.keys(names).length ? { ExpressionAttributeNames: names } : {}),
           ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
         }),

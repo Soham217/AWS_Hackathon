@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Platform, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, layout, radii, shadow } from '../theme';
 import { useRouter } from '../navigation/routerContext';
@@ -19,18 +18,6 @@ const TABS: { name: TabName; label: string; icon: IconName }[] = [
   { name: 'missions', label: 'Missions', icon: 'list' },
   { name: 'profile', label: 'Profile', icon: 'user' },
 ];
-
-function TabFade({ children }: { children: React.ReactNode }) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translate = useRef(new Animated.Value(8)).current;
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== 'web' }),
-      Animated.timing(translate, { toValue: 0, duration: 220, useNativeDriver: Platform.OS !== 'web' }),
-    ]).start();
-  }, [opacity, translate]);
-  return <Animated.View style={{ flex: 1, opacity, transform: [{ translateY: translate }] }}>{children}</Animated.View>;
-}
 
 function TabBar() {
   const { tab, setTab } = useRouter();
@@ -93,9 +80,14 @@ export function TabShell() {
   const { tab } = useRouter();
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
-      <TabFade key={tab}>
-        {tab === 'respond' ? <HomeScreen /> : tab === 'missions' ? <MissionsScreen /> : <ProfileScreen />}
-      </TabFade>
+      {/* All tabs stay mounted: switching keeps scroll position and loaded history. */}
+      <View style={{ flex: 1 }}>
+        {TABS.map((item) => (
+          <View key={item.name} style={[StyleSheet.absoluteFill, item.name !== tab ? { display: 'none' } : null]}>
+            {item.name === 'respond' ? <HomeScreen /> : item.name === 'missions' ? <MissionsScreen /> : <ProfileScreen />}
+          </View>
+        ))}
+      </View>
       <TabBar />
     </View>
   );

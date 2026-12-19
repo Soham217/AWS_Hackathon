@@ -69,6 +69,13 @@ describe('volunteer missions (real DynamoDB + S3)', () => {
     expect(await service.authenticate(a.token)).toMatchObject({ name: 'Asha Rao', role: 'volunteer' });
     expect(await service.authenticate('not-a-token')).toBeUndefined();
 
+    // Profile updates with either field alone (each UpdateExpression must only name what it uses).
+    const located = await service.updateProfile(a.volunteer.volunteerId, { lastLocation: { lat: 26.9124, lng: 75.7873 } });
+    expect(located.lastLocation).toEqual({ lat: 26.9124, lng: 75.7873 });
+    const busy = await service.updateProfile(a.volunteer.volunteerId, { availability: 'busy' });
+    expect(busy.availability).toBe('busy');
+    expect((await service.listVolunteers()).map((v) => v.name)).toContain('Asha Rao');
+
     // A frame in the Case prefix, like the worker writes it.
     const caseId = crypto.randomUUID();
     const sourceKey = `cases/${caseId}/annotated/test.jpg`;
