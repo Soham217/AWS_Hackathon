@@ -1,3 +1,7 @@
+// Must be the very first import so AWS credentials are in process.env
+// before createAwsClients() is called inside createApp().
+import './loadEnv';
+
 import { createApp } from './app';
 import type { FleetSimulator } from './services/fleetSimulator';
 import type { TimeoutService } from './services/timeoutService';
