@@ -1,0 +1,69 @@
+# SafeHaven Aerial
+
+Drone-based lost child detection for crowded winter events. See `.scratch/safehaven-aerial/spec.md`, `GLOSSARY.md` and `docs/adr/`.
+
+```
+backend/    Express API (TypeScript, CommonJS). See backend/README.md.
+frontend/   React + Vite + Tailwind. /report (Parent), /console (Central Coordinator).
+worker/     Python video worker (OpenCV, boto3). See worker/README.md.
+config/     aws.json, detection.json (see config/README.md).
+scripts/    verify-aws.ps1, check-footage.ps1 (footage check, real Rekognition), setup-cognito.ps1, make-zone-qr.mjs (zone QR PNGs, needs PUBLIC_REPORT_URL), smoke-test-deployed.ps1.
+deploy/     Dockerfile and scripts for Amplify + Fargate.
+footage/    Demo clip goes here (gitignored, copied into the image). See footage/README.md.
+demo/       Demo acceptance suite, video script, architecture diagram, pre-flight checklist. See demo/README.md.
+WRITEUP.md  Judges' writeup.
+```
+
+Deploying to AWS (Amplify + Fargate): see deploy/README.md.
+
+## Prerequisites
+
+- Node.js 20+ and the AWS CLI.
+- The `safehaven` AWS CLI profile (least-privilege dev user from ticket 01). Never put keys in the repo.
+- Cognito set up once with the default (admin) profile: `powershell -File scripts\setup-cognito.ps1`. It is idempotent, writes the pool and client ids into `config\aws.json`, and stores the coordinator's password only in `.secrets\coordinator-password.txt` (gitignored).
+
+## Run locally (Windows PowerShell)
+
+Backend (terminal 1):
+
+```powershell
+cd backend
+npm install
+$env:AWS_PROFILE = 'safehaven'
+npm run dev            # http://localhost:3001/api/health
+```
+
+Frontend (terminal 2):
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env.local   # API URL and Cognito ids (non-secret)
+npm run dev            # http://localhost:5173/report and /console
+```
+
+Sign in to `/console` with the user in `.secrets\coordinator-password.txt`.
+
+## Tests
+
+```powershell
+cd backend
+$env:AWS_PROFILE = 'safehaven'
+npm run test:unit      # pure functions, no AWS
+npm test               # unit + API tests against real DynamoDB, Cognito and Bedrock
+npm run typecheck; npm run lint; npm run build
+cd ..\frontend; npm run lint; npm run build
+```
+
+API tests start the real app on a random port. They create uniquely identified Cases and delete them afterwards. Nothing is mocked.
+
+## Toolchain note
+
+This machine's Windows Application Control blocks native Node add-ons (`.node` files) from rollup, rolldown and similar. So the frontend uses Vite 6 and both packages override `rollup` with `@rollup/wasm-node`, the backend uses Vitest 3, and Tailwind 3 (pure JS) is used instead of Tailwind 4.
+
+## Status
+
+- Working against real AWS: DynamoDB (Cases), Cognito (Central Coordinator sign-in, JWT checks).
+- **Blocked on AWS access**: Amazon Bedrock invoke (Nova 2 Lite, `us.amazon.nova-2-lite-v1:0`) returns `ValidationException: Operation not allowed` because of an account-level hold. Creating a Case needs Portfolio extraction, so `POST /api/cases` currently returns 502 with that error, and the two Bedrock API tests fail with it. The code makes the real Converse call and will work once access is granted.
+- **Blocked on AWS access**: Amazon Transcribe (subscription not active). Voice intake is ticket 12; typed descriptions are the channel until then, and the transcription provider returns a "not configured" error.
+- Ticket 06 (worker, written and tested against real Rekognition, S3 and DynamoDB): video loop and sampler, person detection and tracking, Sighting and Match Alert writers, GET /api/alerts, console Match Alerts panel. **Blocked on AWS access**: the Bedrock description score (same account hold as above), so no Match Alert can be raised yet. **Blocked on footage**: set `video.path` in config/detection.json (check the clip first with `scripts\check-footage.ps1`) to run the worker.

@@ -1,0 +1,23 @@
+﻿{
+  "venue": "Winter Fair Grounds, Jaipur (example data)",
+  "zones": [
+    {
+      "id": "main-gate",
+      "label": { "en": "Main Gate", "hi": "मुख्य द्वार" },
+      "center": { "lat": 26.9124, "lng": 75.7873 },
+      "bounds": { "south": 26.9115, "west": 75.7862, "north": 26.9133, "east": 75.7884 }
+    },
+    {
+      "id": "food-court",
+      "label": { "en": "Food Court", "hi": "फूड कोर्ट" },
+      "center": { "lat": 26.9138, "lng": 75.7895 },
+      "bounds": { "south": 26.9131, "west": 75.7886, "north": 26.9145, "east": 75.7904 }
+    },
+    {
+      "id": "stage-area",
+      "label": { "en": "Stage Area", "hi": "मंच क्षेत्र" },
+      "center": { "lat": 26.9152, "lng": 75.7872 },
+      "bounds": { "south": 26.9145, "west": 75.7861, "north": 26.9159, "east": 75.7883 }
+    }
+  ]
+}

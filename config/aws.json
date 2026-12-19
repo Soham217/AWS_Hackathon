@@ -1,0 +1,35 @@
+{
+    "region":  "us-east-1",
+    "accountId":  "397759109580",
+    "bucket":  "safehaven-data-397759109580",
+    "bucketArn":  "arn:aws:s3:::safehaven-data-397759109580",
+    "kmsAlias":  "alias/safehaven",
+    "kmsKeyArn":  "arn:aws:kms:us-east-1:397759109580:key/dd321b2e-aa10-47bf-92d3-5ee677c49628",
+    "tables":  {
+                   "cases":  "safehaven-cases",
+                   "drones":  "safehaven-drones",
+                   "sightings":  "safehaven-sightings",
+                   "matchAlerts":  "safehaven-match-alerts",
+                   "auditLog":  "safehaven-audit-log"
+               },
+    "ttlAttribute":  "expiresAt",
+    "snsTopicArn":  "arn:aws:sns:us-east-1:397759109580:safehaven-alerts",
+    "bedrockModelId":  "us.amazon.nova-2-lite-v1:0",
+    "polly":  {
+                  "voiceId":  "Kajal",
+                  "engine":  "neural",
+                  "languageCode":  "hi-IN"
+              },
+    "rekognitionCollectionPrefix":  "safehaven-",
+    "iam":  {
+                "policyArn":  "arn:aws:iam::397759109580:policy/safehaven-app-policy",
+                "devUser":  "safehaven-app-dev",
+                "devProfile":  "safehaven",
+                "taskRoleArn":  "arn:aws:iam::397759109580:role/safehaven-app-task"
+            },
+    "cognito":  {
+                    "userPoolId":  "us-east-1_SsBHuttqP",
+                    "clientId":  "l01aehmn7cage5dng2ol1qnbs",
+                    "region":  "us-east-1"
+                }
+}

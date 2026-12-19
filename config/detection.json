@@ -1,0 +1,55 @@
+{
+  "video": {
+    "path": ""
+  },
+  "worker": {
+    "personMinConfidence": 60,
+    "cropPaddingFraction": 0.15,
+    "minCropPixels": 24,
+    "trackIouThreshold": 0.3,
+    "trackMaxGapSeconds": 3,
+    "casePollSeconds": 3,
+    "maxRekognitionCallsPerMinute": 90,
+    "maxBedrockCallsPerMinute": 60,
+    "maxFaceCallsPerMinute": 120,
+    "maxRetries": 4,
+    "sightingHistoryFrames": 30
+  },
+  "bedrock": {
+    "modelId": "us.amazon.nova-2-lite-v1:0",
+    "temperature": 0
+  },
+  "weights": {
+    "face": 0.6,
+    "description": 0.4
+  },
+  "matchThreshold": 70,
+  "minFaceSimilarity": 80,
+  "window": {
+    "size": 5,
+    "requiredPasses": 3
+  },
+  "analysisFps": 1,
+  "caseTimeoutMinutes": 30,
+  "timeouts": {
+    "checkSeconds": 15
+  },
+  "faceQuality": {
+    "minFacePixels": 40,
+    "minSharpness": 40,
+    "minBrightness": 30,
+    "maxPoseYaw": 45,
+    "minConfidence": 90,
+    "cropPaddingFraction": 0.25
+  },
+  "presignedUrlSeconds": 900,
+  "securityEmail": "",
+  "announcementLanguage": "hi",
+  "pollyVoice": "Kajal",
+  "transcription": {
+    "enabled": true
+  },
+  "notifications": {
+    "sesSenderEmail": ""
+  }
+}

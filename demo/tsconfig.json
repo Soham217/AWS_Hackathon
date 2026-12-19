@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "esModuleInterop": false,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "rootDir": "..",
+    "baseUrl": ".",
+    "paths": { "*": ["../backend/node_modules/*"] },
+    "typeRoots": ["../backend/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["run-demo.ts", "lib", "../backend/test/helpers.ts"]
+}

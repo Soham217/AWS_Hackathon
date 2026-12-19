@@ -1,0 +1,168 @@
+{
+    "venue":  {
+                  "name":  "Winter Fair Grounds, Jaipur (example venue)",
+                  "bounds":  {
+                                 "south":  26.911,
+                                 "west":  75.7855,
+                                 "north":  26.9165,
+                                 "east":  75.791
+                             }
+              },
+    "zones":  [
+                  {
+                      "id":  "main-gate",
+                      "label":  "Main gate",
+                      "polygon":  [
+                                      {
+                                          "lat":  26.9115,
+                                          "lng":  75.7862
+                                      },
+                                      {
+                                          "lat":  26.9115,
+                                          "lng":  75.7884
+                                      },
+                                      {
+                                          "lat":  26.9133,
+                                          "lng":  75.7884
+                                      },
+                                      {
+                                          "lat":  26.9133,
+                                          "lng":  75.7862
+                                      }
+                                  ],
+                      "waypoints":  [
+                                        {
+                                            "lat":  26.9118,
+                                            "lng":  75.7866,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.9118,
+                                            "lng":  75.788,
+                                            "altitudeMeters":  45
+                                        },
+                                        {
+                                            "lat":  26.913,
+                                            "lng":  75.788,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.913,
+                                            "lng":  75.7866,
+                                            "altitudeMeters":  45
+                                        }
+                                    ]
+                  },
+                  {
+                      "id":  "food-court",
+                      "label":  "Food court",
+                      "polygon":  [
+                                      {
+                                          "lat":  26.9131,
+                                          "lng":  75.7886
+                                      },
+                                      {
+                                          "lat":  26.9131,
+                                          "lng":  75.7904
+                                      },
+                                      {
+                                          "lat":  26.9145,
+                                          "lng":  75.7904
+                                      },
+                                      {
+                                          "lat":  26.9145,
+                                          "lng":  75.7886
+                                      }
+                                  ],
+                      "waypoints":  [
+                                        {
+                                            "lat":  26.9134,
+                                            "lng":  75.789,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.9134,
+                                            "lng":  75.79,
+                                            "altitudeMeters":  45
+                                        },
+                                        {
+                                            "lat":  26.9142,
+                                            "lng":  75.79,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.9142,
+                                            "lng":  75.789,
+                                            "altitudeMeters":  45
+                                        }
+                                    ]
+                  },
+                  {
+                      "id":  "stage-area",
+                      "label":  "Stage area",
+                      "polygon":  [
+                                      {
+                                          "lat":  26.9145,
+                                          "lng":  75.7861
+                                      },
+                                      {
+                                          "lat":  26.9145,
+                                          "lng":  75.7883
+                                      },
+                                      {
+                                          "lat":  26.9159,
+                                          "lng":  75.7883
+                                      },
+                                      {
+                                          "lat":  26.9159,
+                                          "lng":  75.7861
+                                      }
+                                  ],
+                      "waypoints":  [
+                                        {
+                                            "lat":  26.9148,
+                                            "lng":  75.7865,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.9148,
+                                            "lng":  75.7879,
+                                            "altitudeMeters":  45
+                                        },
+                                        {
+                                            "lat":  26.9156,
+                                            "lng":  75.7879,
+                                            "altitudeMeters":  40
+                                        },
+                                        {
+                                            "lat":  26.9156,
+                                            "lng":  75.7865,
+                                            "altitudeMeters":  45
+                                        }
+                                    ]
+                  }
+              ],
+    "drones":  [
+                   {
+                       "id":  "drone-1",
+                       "homeZone":  "stage-area",
+                       "speedMetersPerSecond":  8
+                   }
+               ],
+    "orbitRadiusMeters":  30,
+    "orbitAltitudeMeters":  30,
+    "maxClimbMetersPerSecond":  5,
+    "dispatchK":  1,
+    "tickSeconds":  1,
+    "reconcileSeconds":  5,
+    "camera":  {
+                   "pitchDegrees":  90,
+                   "horizontalFovDegrees":  82,
+                   "verticalFovDegrees":  52
+               },
+    "locationError":  {
+                          "positionErrorMeters":  3,
+                          "headingErrorDegrees":  5,
+                          "altitudeErrorMeters":  2
+                      }
+}
