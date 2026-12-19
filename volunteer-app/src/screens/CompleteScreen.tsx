@@ -18,7 +18,7 @@ function duration(from: string, to?: string): string {
 }
 
 export function CompleteScreen({ route }: { route: Extract<Route, { name: 'complete' }> }) {
-  const { reset, setTab } = useRouter();
+  const { reset, setTab, setMissionsFilter } = useRouter();
   const { missionById, venue } = useApp();
   const insets = useSafeAreaInsets();
   const id = route.id;
@@ -72,7 +72,7 @@ export function CompleteScreen({ route }: { route: Extract<Route, { name: 'compl
           label="View my missions"
           variant="ghost"
           size="md"
-          onPress={() => { setTab('missions'); reset({ name: 'tabs' }); }}
+          onPress={() => { setMissionsFilter('completed'); setTab('missions'); reset({ name: 'tabs' }); }}
           style={{ backgroundColor: 'transparent' }}
         >
           <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: 'rgba(255,255,255,0.6)' }}>View my missions</Txt>

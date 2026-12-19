@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export type TabName = 'respond' | 'missions' | 'profile';
+export type MissionsFilter = 'active' | 'completed';
 
 export type Route =
   | { name: 'join' }
@@ -13,6 +14,8 @@ export type Route =
 export interface Router {
   tab: TabName;
   setTab: (tab: TabName) => void;
+  missionsFilter: MissionsFilter;
+  setMissionsFilter: (filter: MissionsFilter) => void;
   push: (route: Route) => void;
   replace: (route: Route) => void;
   back: () => void;

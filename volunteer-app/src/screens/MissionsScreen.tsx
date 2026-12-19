@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,9 +23,8 @@ function Stat({ value, label, tone }: { value: string | number; label: string; t
 
 export function MissionsScreen() {
   const { session, missions, history, refreshing, refresh, loadHistory, online, syncError } = useApp();
-  const { push } = useRouter();
+  const { push, missionsFilter: tab, setMissionsFilter: setTab } = useRouter();
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<'active' | 'completed'>('active');
   if (!session) return null;
   const me = session.volunteer;
 

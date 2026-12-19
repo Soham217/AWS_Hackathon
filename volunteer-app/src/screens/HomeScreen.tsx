@@ -40,21 +40,23 @@ function ProgressBar({ status }: { status: MissionStatus }) {
   );
 }
 
-function StandbyCard({ zone, onOpenBoard }: { zone?: string; onOpenBoard: () => void }) {
+function StandbyCard({ zone, onOpenBoard, online }: { zone?: string; onOpenBoard: () => void; online: boolean }) {
   return (
     <View style={[{ backgroundColor: colors.ink, borderRadius: radii.xxl, padding: 22, overflow: 'hidden' }, shadow.card]}>
       <View style={{ position: 'absolute', right: -10, top: -6 }}>
-        <Radar size={144} color="rgba(255,255,255,0.55)" />
+        <Radar size={144} color={online ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.28)'} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <LiveDot color={colors.mint} size={7} />
-        <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 1.6, color: 'rgba(255,255,255,0.62)' }}>ON STANDBY</Txt>
+        <LiveDot color={online ? colors.mint : colors.amber} size={7} />
+        <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 1.6, color: 'rgba(255,255,255,0.62)' }}>{online ? 'ON STANDBY' : 'OFFLINE'}</Txt>
       </View>
       <Txt variant="h2" color={colors.white} style={{ marginTop: 14, maxWidth: 230 }}>
-        Listening for a dispatch.
+        {online ? 'Listening for a dispatch.' : 'Reconnecting to the team.'}
       </Txt>
       <Txt variant="small" color="rgba(255,255,255,0.6)" style={{ marginTop: 6, maxWidth: 240, lineHeight: 19 }}>
-        The moment a coordinator confirms a match, the child's information lands here.
+        {online
+          ? "The moment a coordinator confirms a match, the child's information lands here."
+          : 'Your last known board stays here. New dispatches arrive as soon as the connection is back.'}
       </Txt>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -97,7 +99,7 @@ function ActiveMissionCard({ mission, onOpen }: { mission: Mission; onOpen: () =
 
 export function HomeScreen() {
   const { session, missions, venue, refreshing, refresh, online, syncError, lastSyncAt } = useApp();
-  const { setTab, push } = useRouter();
+  const { setTab, setMissionsFilter, push } = useRouter();
   const insets = useSafeAreaInsets();
   if (!session) return null;
   const me = session.volunteer;
@@ -190,7 +192,7 @@ export function HomeScreen() {
             </View>
           </PressableScale>
         ) : (
-          <StandbyCard zone={venue?.reunificationPoint?.label.en ?? zone?.label.en} onOpenBoard={() => setTab('missions')} />
+          <StandbyCard zone={venue?.reunificationPoint?.label.en ?? zone?.label.en} onOpenBoard={() => { setMissionsFilter('active'); setTab('missions'); }} online={online} />
         )}
 
         <View style={{ marginTop: 26 }}>

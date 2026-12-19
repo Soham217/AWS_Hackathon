@@ -86,7 +86,7 @@ function Timeline({ mission }: { mission: Mission }) {
 
 export function MissionScreen({ route }: { route: Extract<Route, { name: 'mission' }> }) {
   const { push, back } = useRouter();
-  const { missionById, venue, session, claim, advance } = useApp();
+  const { missionById, venue, session, claim, advance, loadMission } = useApp();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +95,25 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
   const [frameUrl, setFrameUrl] = useState(mission?.frameUrl);
   const [frameBroken, setFrameBroken] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
+  const [loadingMission, setLoadingMission] = useState(false);
+  const [triedLoad, setTriedLoad] = useState(false);
+
+  // A mission that left the active list (completed by someone else, cancelled) is fetched once by id
+  // so the screen shows its real final state instead of a dead end.
+  useEffect(() => {
+    if (mission || triedLoad) return;
+    let cancelled = false;
+    setLoadingMission(true);
+    void loadMission(id).finally(() => {
+      if (!cancelled) {
+        setLoadingMission(false);
+        setTriedLoad(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mission, triedLoad, id, loadMission]);
 
   useEffect(() => {
     if (!frameUrl && mission?.frameUrl) setFrameUrl(mission.frameUrl);
@@ -106,15 +125,22 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         <StatusBar style="dark" />
         <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 20 }}>
           <Header onBack={back} title="Mission" />
-          <Card style={{ marginTop: 24 }}>
-            <EmptyState
-              icon="search"
-              title="This mission is no longer on the board"
-              body="It may have been completed or cancelled by the coordinator."
-              actionLabel="Back to missions"
-              onAction={back}
-            />
-          </Card>
+          {loadingMission ? (
+            <View style={{ marginTop: 60, alignItems: 'center', gap: 10 }}>
+              <ActivityIndicator color={colors.ink} />
+              <Txt variant="small" color={colors.muted}>Loading the mission…</Txt>
+            </View>
+          ) : (
+            <Card style={{ marginTop: 24 }}>
+              <EmptyState
+                icon="search"
+                title="This mission is no longer on the board"
+                body="It may have been completed or cancelled by the coordinator."
+                actionLabel="Back to missions"
+                onAction={back}
+              />
+            </Card>
+          )}
         </View>
       </View>
     );

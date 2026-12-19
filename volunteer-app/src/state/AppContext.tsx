@@ -33,6 +33,7 @@ interface AppContextValue {
   signOut: (message?: string) => Promise<void>;
   refresh: (manual?: boolean) => Promise<void>;
   loadHistory: () => Promise<void>;
+  loadMission: (id: string) => Promise<Mission | undefined>;
   claim: (missionId: string) => Promise<Mission>;
   advance: (missionId: string, status: MissionStatus, opts?: { note?: string; location?: { lat: number; lng: number } }) => Promise<Mission>;
   setAvailability: (availability: VolunteerAvailability) => Promise<void>;
@@ -232,6 +233,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [handleAuthError]);
 
+  const loadMission = useCallback(
+    async (id: string) => {
+      const current = sessionRef.current;
+      if (!current) return undefined;
+      try {
+        const { mission } = await createApi(apiUrlRef.current, current.token).mission(id);
+        if (mission.status === 'reunited' || mission.status === 'cancelled') {
+          setMissions((list) => list.filter((m) => m.missionId !== mission.missionId));
+          setHistory((list) => [mission, ...list.filter((m) => m.missionId !== mission.missionId)]);
+        } else {
+          setMissions((list) => (list.some((m) => m.missionId === mission.missionId) ? list.map((m) => (m.missionId === mission.missionId ? mission : m)) : [mission, ...list]));
+        }
+        return mission;
+      } catch (err) {
+        if (!(await handleAuthError(err))) showToast(messageOf(err), 'error');
+        return undefined;
+      }
+    },
+    [handleAuthError, showToast],
+  );
+
   const join = useCallback(
     async (input: { name: string; phone: string; role: VolunteerRole; accessCode: string }) => {
       const api = createApi(apiUrlRef.current);
@@ -326,6 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         signOut,
         refresh,
         loadHistory,
+        loadMission,
         claim,
         advance,
         setAvailability,

@@ -8,7 +8,7 @@ import { MissionScreen } from '../screens/MissionScreen';
 import { ReuniteScreen } from '../screens/ReuniteScreen';
 import { TabShell } from '../screens/TabShell';
 import { RouterContext } from './routerContext';
-import type { Route, TabName } from './routerContext';
+import type { MissionsFilter, Route, TabName } from './routerContext';
 
 function routeKey(route: Route, index: number): string {
   return `${route.name}:${'id' in route ? route.id : ''}:${index}`;
@@ -35,6 +35,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
   const { session, booting } = useApp();
   const [stack, setStack] = useState<Route[]>([{ name: 'join' }]);
   const [tab, setTab] = useState<TabName>('respond');
+  const [missionsFilter, setMissionsFilter] = useState<MissionsFilter>('active');
   const progress = useRef(new Animated.Value(1)).current;
   const pending = useRef<'push' | 'pop' | 'none'>('none');
   const animating = useRef(false);
@@ -132,7 +133,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
   const rendered = session ? stack : [{ name: 'join' } as Route];
 
   return (
-    <RouterContext.Provider value={{ tab, setTab, push, replace, back, reset, canGoBack: stack.length > 1 }}>
+    <RouterContext.Provider value={{ tab, setTab, missionsFilter, setMissionsFilter, push, replace, back, reset, canGoBack: stack.length > 1 }}>
       <View style={{ flex: 1 }}>
         {rendered.map((route, index) => {
           const isTop = index === rendered.length - 1;
