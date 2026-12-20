@@ -30,3 +30,5 @@ transcriber/models/
 transcriber/eval/audio/
 transcriber/eval/human/
 transcriber/eval/err_*.txt
+
+.secrets.zip
