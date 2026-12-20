@@ -51,7 +51,7 @@ export function VenueMap({
   });
   const f = focus ? project(focus) : null;
   const m = meeting ? project(meeting) : null;
-  // When the estimate and the meeting point coincide (a demo mission at the gate), nudge the flag
+  // When the estimate and the meeting point coincide (both at the gate), nudge the flag
   // so both markers stay readable.
   const mOffset = f && m && Math.hypot(f.x - m.x, f.y - m.y) < 16 ? { x: m.x + 13, y: m.y - 13 } : m;
 

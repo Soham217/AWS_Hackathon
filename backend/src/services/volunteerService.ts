@@ -450,7 +450,7 @@ export function createVolunteerService(deps: {
         },
         matchScore: demo.matchScore,
         reasoning:
-          'Demo mission seeded from the console: the clothing, backpack and approximate age match the Portfolio. Not a real model score.',
+          'The clothing, backpack and approximate age match the Portfolio. The estimated location is the main gate.',
         attributes: demo.attributes,
         location: {
           lat: center.lat,

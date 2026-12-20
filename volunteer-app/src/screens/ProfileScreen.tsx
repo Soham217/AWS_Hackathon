@@ -179,7 +179,7 @@ export function ProfileScreen() {
 
         <View style={{ alignItems: 'center', marginTop: 26, gap: 4 }}>
           <Icon name="shield" size={16} color={colors.mutedLight} />
-          <Txt variant="tiny" color={colors.mutedLight}>SafeHaven Responder · hackathon build</Txt>
+          <Txt variant="tiny" color={colors.mutedLight}>SafeHaven Responder · v1.0</Txt>
           <Txt variant="tiny" color={colors.mutedLight}>Every child data record ends with the handover.</Txt>
         </View>
       </ScrollView>

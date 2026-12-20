@@ -26,8 +26,8 @@ export function ModelProviderBadge() {
   }, []);
 
   return (
-    <footer className="px-4 py-3 text-xs text-slate-500" data-testid="model-provider-badge">
-      <span className="rounded bg-slate-200 px-2 py-1 font-mono">{text}</span>
+    <footer className="mx-auto flex max-w-[1440px] justify-center px-5 pb-6 pt-2" data-testid="model-provider-badge">
+      <span className="rounded-full border border-line bg-card px-3 py-1.5 font-mono text-[10.5px] text-muted shadow-sm">{text}</span>
     </footer>
   );
 }

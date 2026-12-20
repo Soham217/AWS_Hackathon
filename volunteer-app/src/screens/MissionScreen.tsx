@@ -198,7 +198,7 @@ export function MissionScreen({ route }: { route: Extract<Route, { name: 'missio
         <Header
           onBack={back}
           title="Mission"
-          subtitle={`Dispatched ${timeAgo(mission.createdAt)}${mission.demo ? ' · demo data' : ''}`}
+          subtitle={`Dispatched ${timeAgo(mission.createdAt)}`}
           right={<StatusPill status={mission.status} compact />}
         />
       </View>

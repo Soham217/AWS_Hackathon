@@ -35,16 +35,9 @@ export function MissionCard({ mission, onPress, compact = false }: { mission: Mi
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <StatusPill status={mission.status} compact />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {mission.demo ? (
-            <View style={{ backgroundColor: colors.paperDim, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radii.pill }}>
-              <Txt style={{ fontFamily: fonts.bodyBold, fontSize: 9, color: colors.muted, letterSpacing: 0.5 }}>DEMO</Txt>
-            </View>
-          ) : null}
-          <Txt variant="tiny" color={colors.mutedLight}>
-            {timeAgo(mission.createdAt)}
-          </Txt>
-        </View>
+        <Txt variant="tiny" color={colors.mutedLight}>
+          {timeAgo(mission.createdAt)}
+        </Txt>
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

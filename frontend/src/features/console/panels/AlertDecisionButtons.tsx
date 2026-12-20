@@ -37,7 +37,7 @@ export function AlertDecisionButtons({ alert, onDecided, onConfirmed, onUnauthor
       {pending ? (
         <div className="flex gap-2">
           <button
-            className="flex items-center gap-1.5 rounded-lg bg-green-700 px-3.5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-green-800 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
+            className="sh-btn-success !px-3.5 !py-2"
             disabled={busy}
             onClick={() => decide('confirm')}
           >
@@ -54,7 +54,7 @@ export function AlertDecisionButtons({ alert, onDecided, onConfirmed, onUnauthor
             Confirm
           </button>
           <button
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
+            className="sh-btn-secondary !px-3.5 !py-2"
             disabled={busy}
             onClick={() => decide('dismiss')}
           >
@@ -64,8 +64,8 @@ export function AlertDecisionButtons({ alert, onDecided, onConfirmed, onUnauthor
       ) : (
         <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${
           alert.status === 'confirmed'
-            ? 'bg-green-50 text-green-700'
-            : 'bg-slate-100 text-slate-500'
+            ? 'bg-mint-soft text-mint'
+            : 'bg-paper-dim text-muted'
         }`}>
           {alert.status === 'confirmed' ? (
             <svg className="h-3.5 w-3.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -83,7 +83,7 @@ export function AlertDecisionButtons({ alert, onDecided, onConfirmed, onUnauthor
         </div>
       )}
       {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        <p className="rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
       )}
     </div>
   );

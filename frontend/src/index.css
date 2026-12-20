@@ -2,17 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Smooth, native-feeling baseline ──────────────────────────────────── */
-*, *::before, *::after {
-  box-sizing: border-box;
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink;
+  }
+
+  ::selection {
+    background: rgba(255, 107, 61, 0.22);
+  }
+
+  /* Focus ring that's visible but not garish */
+  :focus-visible {
+    outline: 2px solid #ff6b3d;
+    outline-offset: 2px;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
-html {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Remove sticky-hover on touch devices (mobile-native skill) */
+/* Remove sticky-hover on touch devices */
 @media (hover: none) {
   button:hover, a:hover { opacity: 1 !important; }
 }
@@ -22,16 +41,53 @@ button, a, input, select, textarea {
   touch-action: manipulation;
 }
 
-/* Prevent iOS input zoom (mobile-native skill: inputs that zoom the page) */
+/* Prevent iOS input zoom */
 input, select, textarea {
   font-size: max(16px, 1em);
 }
 
-/* Focus ring that's visible but not garish */
-:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-}
-:focus:not(:focus-visible) {
-  outline: none;
+@layer components {
+  .sh-card {
+    @apply rounded-3xl border border-line bg-card shadow-card;
+  }
+
+  .sh-label {
+    @apply block text-[13px] font-semibold text-ink-soft;
+  }
+
+  .sh-input {
+    @apply mt-1.5 w-full rounded-xl border border-line bg-card px-3.5 py-3 text-[15px] text-ink shadow-none transition-colors placeholder:text-muted/60 focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/5;
+  }
+
+  .sh-btn-primary {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-ink-soft active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-btn-accent {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-accent-pressed active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-btn-secondary {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl border border-line-strong bg-card px-4 py-2.5 text-sm font-semibold text-ink transition-all duration-150 hover:bg-paper active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-btn-ghost {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-muted transition-all duration-150 hover:bg-paper-dim hover:text-ink active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-btn-success {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl bg-mint px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-mint/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-btn-danger {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-danger/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .sh-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1 text-[11.5px] font-semibold text-muted;
+  }
+
+  .sh-eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[0.18em] text-muted;
+  }
 }

@@ -11,8 +11,26 @@ interface Props {
   onTranscript: (text: string, language: 'en' | 'hi') => void;
 }
 
-const button = 'rounded px-4 py-3 text-base disabled:opacity-50';
-const secondary = `${button} border border-slate-300 bg-white`;
+const button = 'inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50';
+const secondary = `${button} border border-line-strong bg-card text-ink shadow-sm hover:bg-paper`;
+const recording = `${button} bg-danger text-white shadow-sm hover:bg-danger/90`;
+
+function MicIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  );
+}
 
 /** Speak instead of typing. Records up to 60 s, uploads it, and hands the transcript back for review. Typing always still works. */
 export function VoiceRecorder({ lang, onTranscript }: Props) {
@@ -101,37 +119,52 @@ export function VoiceRecorder({ lang, onTranscript }: Props) {
   }
 
   return (
-    <div className="space-y-2 rounded border border-slate-200 p-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-3 rounded-2xl border border-line bg-paper/60 p-4">
+      <div className="flex flex-wrap items-center gap-2.5">
         {(state === 'idle' || state === 'error' || state === 'review') && (
           <button type="button" className={secondary} onClick={() => void start()}>
+            <MicIcon />
             {state === 'review' ? t.voiceRedo : t.speak}
           </button>
         )}
         {state === 'recording' && (
-          <button type="button" className={`${button} bg-red-600 text-white`} onClick={stop}>
+          <button type="button" className={recording} onClick={stop}>
+            <StopIcon />
             {t.voiceStop}
           </button>
         )}
         {state === 'recording' && (
-          <span className="text-sm tabular-nums text-slate-700">
+          <span className="inline-flex items-center gap-2 text-sm tabular-nums text-ink-soft">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-danger" />
+            </span>
             {t.voiceRecording}: {seconds}/{MAX_RECORD_SECONDS}
           </span>
         )}
+        {(state === 'uploading' || state === 'transcribing') && (
+          <span className="inline-flex items-center gap-2 text-sm text-muted">
+            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+            {state === 'uploading' ? t.voiceUploading : t.voiceTranscribing}
+          </span>
+        )}
       </div>
-      <p role="status" aria-live="polite" className="text-sm text-slate-600">
+      <p role="status" aria-live="polite" className="text-[12.5px] leading-5 text-muted">
         {state === 'idle' && t.voiceHelp}
         {state === 'uploading' && t.voiceUploading}
         {state === 'transcribing' && t.voiceTranscribing}
         {state === 'review' && t.voiceReview}
       </p>
       {state === 'review' && detected && (
-        <p className="text-sm">
-          {t.voiceDetected}: <span className="rounded bg-blue-100 px-2 py-1 text-blue-800">{detected === 'hi' ? t.langHindi : t.langEnglish}</span>
+        <p className="text-[12.5px] text-muted">
+          {t.voiceDetected}: <span className="rounded-full bg-blue-soft px-2.5 py-1 font-semibold text-blue">{detected === 'hi' ? t.langHindi : t.langEnglish}</span>
         </p>
       )}
       {state === 'error' && error && (
-        <p role="alert" className="rounded bg-amber-50 p-2 text-sm text-amber-800">
+        <p role="alert" className="rounded-xl border border-amber/25 bg-amber-soft p-2.5 text-[12.5px] leading-5 text-amber">
           {t[error]}
         </p>
       )}

@@ -83,7 +83,6 @@ export interface Mission {
   found?: { at: string; byName: string; note: string; location?: LatLng };
   reunited?: { at: string; byName: string; note: string };
   history: MissionEvent[];
-  demo?: boolean;
   expiresAt: number;
 }
 

@@ -1,11 +1,11 @@
 import type { Portfolio } from '../lib/types';
 
-function Row({ label, value }: { label: string; value: string | null | undefined }) {
+function Row({ label, value, wide }: { label: string; value: string | null | undefined; wide?: boolean }) {
   return (
-    <div className="grid grid-cols-[7rem_1fr] gap-x-3 py-1.5 text-sm border-b border-slate-100 last:border-0">
-      <dt className="font-medium text-slate-500">{label}</dt>
-      <dd className="text-slate-800">
-        {value || <span className="text-slate-300 italic">not given</span>}
+    <div className={wide ? 'sm:col-span-2' : undefined}>
+      <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">{label}</dt>
+      <dd className={`mt-0.5 text-[12.5px] leading-5 ${wide ? 'italic text-ink-soft' : 'text-ink'}`}>
+        {value || <span className="italic text-muted/50">not given</span>}
       </dd>
     </div>
   );
@@ -21,7 +21,7 @@ export function PortfolioView({ portfolio }: { portfolio: Portfolio }) {
         : 'no';
 
   return (
-    <dl className="rounded-lg border border-slate-100 bg-white px-3 py-1 shadow-sm">
+    <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-card p-3.5 sm:grid-cols-2">
       <Row label="Clothing"     value={portfolio.clothing.map((c) => (c.colour ? `${c.colour} ${c.item}` : c.item)).join(', ')} />
       <Row label="Jacket"       value={portfolio.jacketColour} />
       <Row label="Backpack"     value={backpack} />
@@ -29,7 +29,7 @@ export function PortfolioView({ portfolio }: { portfolio: Portfolio }) {
       <Row label="Approx. age"  value={portfolio.approximateAge} />
       <Row label="Hair"         value={portfolio.hair} />
       <Row label="Other"        value={portfolio.otherDetails.join(', ')} />
-      <Row label="Original text" value={portfolio.originalText} />
+      <Row label="Original text" value={portfolio.originalText} wide />
     </dl>
   );
 }

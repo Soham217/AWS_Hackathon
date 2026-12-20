@@ -23,10 +23,10 @@ export function CloseCaseButton({ caseId, onClosed, onUnauthorized }: { caseId: 
 
   return (
     <div className="space-y-1">
-      <button className="rounded border border-slate-400 px-3 py-1 text-sm disabled:opacity-50" disabled={busy} onClick={close}>
+      <button className="sh-btn-secondary !px-3 !py-1.5 text-xs" disabled={busy} onClick={close}>
         Close Case: found elsewhere
       </button>
-      {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="rounded-lg bg-danger-soft p-2 text-xs text-danger">{error}</p>}
     </div>
   );
 }

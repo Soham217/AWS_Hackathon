@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mapContainerId, mapplsReady, removeMap } from '../../../lib/mapplsLoader';
 import type { AlertLocation } from '../../../lib/types';
 
@@ -18,6 +18,7 @@ interface Props {
 export function AlertLocationMap({ location, reason }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<unknown>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!location) return;
@@ -28,41 +29,48 @@ export function AlertLocationMap({ location, reason }: Props) {
     mapplsReady()
       .then(() => {
         if (cancelled || mapRef.current) return;
-        const { mappls } = window;
+        try {
+          const { mappls } = window;
 
-        const map = new mappls.Map(mapContainerId(container), {
-          center: { lat: location.lat, lng: location.lng },
-          zoom: zoomFor(location.errorRadiusMeters),
-          zoomControl: false,
-          scrollWheelZoom: false,
-          location: false,
-        });
-        mapRef.current = map;
-
-        // Overlays can only be added once the map style has loaded.
-        map.addListener('load', () => {
-          if (cancelled) return;
-          // Red pin at estimated location
-          new mappls.Marker({
-            map,
-            position: { lat: location.lat, lng: location.lng },
-            popupHtml: `<span style="font-size:11px">Drone ${location.droneId}<br/>Alt ${Math.round(location.droneAltitudeMeters)} m</span>`,
-          });
-
-          // Error-radius circle
-          new mappls.Circle({
-            map,
+          const map = new mappls.Map(mapContainerId(container), {
             center: { lat: location.lat, lng: location.lng },
-            radius: location.errorRadiusMeters,
-            strokeColor: '#dc2626',
-            strokeOpacity: 0.8,
-            strokeWeight: 1.5,
-            fillColor: '#ef4444',
-            fillOpacity: 0.15,
+            zoom: zoomFor(location.errorRadiusMeters),
+            zoomControl: false,
+            scrollWheelZoom: false,
+            location: false,
           });
-        });
+          mapRef.current = map;
+
+          // Overlays can only be added once the map style has loaded.
+          map.addListener('load', () => {
+            if (cancelled) return;
+            // Red pin at estimated location
+            new mappls.Marker({
+              map,
+              position: { lat: location.lat, lng: location.lng },
+              popupHtml: `<span style="font-size:11px">Drone ${location.droneId}<br/>Alt ${Math.round(location.droneAltitudeMeters)} m</span>`,
+            });
+
+            // Error-radius circle
+            new mappls.Circle({
+              map,
+              center: { lat: location.lat, lng: location.lng },
+              radius: location.errorRadiusMeters,
+              strokeColor: '#dc2626',
+              strokeOpacity: 0.8,
+              strokeWeight: 1.5,
+              fillColor: '#ef4444',
+              fillOpacity: 0.15,
+            });
+          });
+        } catch (err) {
+          mapRef.current = null;
+          setMapError(err instanceof Error ? err.message : 'the map could not start');
+        }
       })
-      .catch((err) => console.error(err));
+      .catch((err: unknown) => {
+        if (!cancelled) setMapError(err instanceof Error ? err.message : 'the map SDK did not load');
+      });
 
     return () => {
       cancelled = true;
@@ -74,7 +82,7 @@ export function AlertLocationMap({ location, reason }: Props) {
 
   if (!location) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="rounded-xl border border-line bg-paper px-3 py-2 text-[12px] text-muted">
         Estimated location unavailable{reason ? `: ${reason}` : ''}.
       </p>
     );
@@ -82,18 +90,27 @@ export function AlertLocationMap({ location, reason }: Props) {
 
   const radius = Math.round(location.errorRadiusMeters);
   return (
-    <div className="space-y-1">
-      <p className="text-sm font-medium">
-        Estimated location (±{radius} m)
-        <span className="ml-2 text-xs font-normal text-slate-500">
-          from {location.droneId} at {Math.round(location.droneAltitudeMeters)} m, flat-ground estimate
+    <div className="space-y-1.5">
+      <p className="text-[12.5px] font-semibold text-ink">
+        Estimated location ±{radius} m
+        <span className="ml-1.5 font-normal text-muted">
+          from {location.droneId} at {Math.round(location.droneAltitudeMeters)} m
         </span>
       </p>
-      <div
-        ref={containerRef}
-        className="h-48 w-full rounded-lg border border-slate-200 overflow-hidden"
-        aria-label="Alert estimated location map"
-      />
+      <div className="relative">
+        <div
+          ref={containerRef}
+          className="h-44 w-full overflow-hidden rounded-xl border border-line"
+          aria-label="Alert estimated location map"
+        />
+        {mapError && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl bg-paper/95 p-4 text-center">
+            <span className="text-xl">🗺️</span>
+            <p className="text-[12px] font-medium text-ink">The map could not start</p>
+            <p className="text-[11px] text-muted">The coordinates are still in the alert details.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

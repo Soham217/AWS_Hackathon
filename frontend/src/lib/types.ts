@@ -148,6 +148,5 @@ export interface VolunteerMission {
   found?: { at: string; byName: string; note: string; location?: { lat: number; lng: number } };
   reunited?: { at: string; byName: string; note: string };
   history: { at: string; status: MissionStatus; byName?: string; note?: string }[];
-  demo?: boolean;
   expiresAt: number;
 }

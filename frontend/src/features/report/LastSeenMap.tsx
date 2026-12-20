@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mapContainerId, mapplsReady, removeMap } from '../../lib/mapplsLoader';
 import type { LatLng } from './reportApi';
 
@@ -23,6 +23,7 @@ export function LastSeenMap({ center, point, onPick }: Props) {
   // The latest props, so the map's load handler uses current values rather than the first render's.
   const centerRef = useRef(center);
   const pointRef = useRef(point);
+  const [mapError, setMapError] = useState<string | null>(null);
   useEffect(() => {
     centerRef.current = center;
     pointRef.current = point;
@@ -37,43 +38,50 @@ export function LastSeenMap({ center, point, onPick }: Props) {
     mapplsReady()
       .then(() => {
         if (cancelled || mapRef.current) return;
-        const { mappls } = window;
-        const map = new mappls.Map(mapContainerId(container), {
-          center: { lat: centerRef.current.lat, lng: centerRef.current.lng },
-          zoom: 18,
-          zoomControl: true,
-          fullscreenControl: false,
-          scrollWheelZoom: false,
-          location: false,
-        });
-        mapRef.current = map;
-
-        map.addListener('load', () => {
-          if (cancelled) return;
-          const marker = new mappls.Marker({
-            map,
-            position: { lat: pointRef.current.lat, lng: pointRef.current.lng },
-            draggable: true,
-            popupHtml: '<span style="font-size:12px">Last seen here</span>',
+        try {
+          const { mappls } = window;
+          const map = new mappls.Map(mapContainerId(container), {
+            center: { lat: centerRef.current.lat, lng: centerRef.current.lng },
+            zoom: 18,
+            zoomControl: true,
+            fullscreenControl: false,
+            scrollWheelZoom: false,
+            location: false,
           });
-          markerRef.current = marker;
+          mapRef.current = map;
 
-          // getPosition() returns plain { lat, lng } numbers.
-          marker.addListener('dragend', () => {
-            const pos = marker.getPosition();
-            onPickRef.current({ lat: pos.lat, lng: pos.lng });
-          });
+          map.addListener('load', () => {
+            if (cancelled) return;
+            const marker = new mappls.Marker({
+              map,
+              position: { lat: pointRef.current.lat, lng: pointRef.current.lng },
+              draggable: true,
+              popupHtml: '<span style="font-size:12px">Last seen here</span>',
+            });
+            markerRef.current = marker;
 
-          // A map click carries the clicked point as e.lngLat.
-          map.addListener('click', (e: { lngLat?: { lat: number; lng: number } }) => {
-            if (!e?.lngLat) return;
-            const pos = { lat: e.lngLat.lat, lng: e.lngLat.lng };
-            marker.setPosition(pos);
-            onPickRef.current(pos);
+            // getPosition() returns plain { lat, lng } numbers.
+            marker.addListener('dragend', () => {
+              const pos = marker.getPosition();
+              onPickRef.current({ lat: pos.lat, lng: pos.lng });
+            });
+
+            // A map click carries the clicked point as e.lngLat.
+            map.addListener('click', (e: { lngLat?: { lat: number; lng: number } }) => {
+              if (!e?.lngLat) return;
+              const pos = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+              marker.setPosition(pos);
+              onPickRef.current(pos);
+            });
           });
-        });
+        } catch (err) {
+          mapRef.current = null;
+          setMapError(err instanceof Error ? err.message : 'the map could not start');
+        }
       })
-      .catch((err) => console.error(err));
+      .catch((err: unknown) => {
+        if (!cancelled) setMapError(err instanceof Error ? err.message : 'the map SDK did not load');
+      });
 
     return () => {
       cancelled = true;
@@ -94,10 +102,21 @@ export function LastSeenMap({ center, point, onPick }: Props) {
   }, [point.lat, point.lng]);
 
   return (
-    <div
-      ref={containerRef}
-      className="h-72 w-full rounded-xl border border-slate-200 overflow-hidden"
-      aria-label="Map: tap to set last-seen location"
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        className="h-72 w-full overflow-hidden rounded-xl border border-line"
+        aria-label="Map: tap to set last-seen location"
+      />
+      {mapError && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-xl bg-paper/95 p-6 text-center">
+          <span className="text-2xl">🗺️</span>
+          <p className="text-sm font-medium text-ink">The map could not start</p>
+          <p className="max-w-xs text-xs leading-5 text-muted">
+            The middle of the chosen area will be used as the last-seen point. You can still send the report.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

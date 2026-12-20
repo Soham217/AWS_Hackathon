@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { mapContainerId, mapplsReady, removeLayer, removeMap } from '../../../lib/mapplsLoader';
+import { Panel } from '../../../components/Panel';
 import { api, errorMessage, isUnauthorized } from '../../../lib/api';
+import { mapContainerId, mapplsReady, removeLayer, removeMap } from '../../../lib/mapplsLoader';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -245,19 +246,9 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
   }, [dispatches, venue?.orbitRadiusMeters, mapReady]);
 
   return (
-    <section className="space-y-3">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-slate-800">Drone Fleet</h2>
-        {drones.length > 0 && (
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-            {drones.length} drone{drones.length !== 1 ? 's' : ''}
-          </span>
-        )}
-      </div>
-
+    <Panel title="Drone Fleet" count={drones.length || undefined} className="space-y-3">
       {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        <p className="rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger">{error}</p>
       )}
 
       {/* Drone status chips */}
@@ -287,20 +278,20 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
 
       {/* Map */}
       {venue && (
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 shadow-sm">
-          <div ref={containerRef} style={{ height: 440 }} className="w-full" aria-label="Drone fleet map" />
+        <div className="relative overflow-hidden rounded-2xl border border-line shadow-sm">
+          <div ref={containerRef} style={{ height: mapError ? 160 : 300 }} className="w-full" aria-label="Drone fleet map" />
           {mapError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50/95 p-6 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-paper/95 p-6 text-center">
               <span className="text-2xl">🗺️</span>
-              <p className="text-sm font-medium text-slate-600">The map could not start</p>
-              <p className="max-w-sm text-xs text-slate-400">{mapError}. The rest of the console keeps working.</p>
+              <p className="text-sm font-medium text-ink">The map could not start</p>
+              <p className="max-w-sm text-xs leading-5 text-muted">{mapError}. The rest of the console keeps working.</p>
             </div>
           )}
         </div>
       )}
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
         {(Object.keys(STATE_COLOUR) as DroneState[]).map((s) => (
           <span key={s} className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLOUR[s] }} />
@@ -311,8 +302,8 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
           <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
           Case last-seen
         </span>
-        <span className="text-slate-400">— Dashed blue: patrol loop</span>
+        <span className="text-muted/70">— Dashed blue: patrol loop</span>
       </div>
-    </section>
+    </Panel>
   );
 }
