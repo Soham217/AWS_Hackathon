@@ -33,11 +33,11 @@ def det(**edits):
 
 
 class TestSelection:
-    def test_shipped_config_selects_openrouter(self):
+    def test_shipped_config_selects_nvidia(self):
         s = resolve_llm_settings(SHIPPED)
-        assert s.provider == "openrouter" and s.model_id == SHIPPED["llm"]["openrouter"]["modelId"]
+        assert s.provider == "nvidia" and s.model_id == SHIPPED["llm"]["nvidia"]["modelId"]
         p = create_llm_provider(s)
-        assert (p.provider, p.model_id) == ("openrouter", s.model_id)
+        assert (p.provider, p.model_id) == ("nvidia", s.model_id)
 
     def test_changing_only_the_provider_selects_nvidia(self):
         s = resolve_llm_settings(det(**{"llm.provider": "nvidia"}))

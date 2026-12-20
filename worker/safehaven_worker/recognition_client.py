@@ -98,6 +98,11 @@ def match(reference_embedding: list[float], candidate_jpeg: bytes) -> float | No
         return None
 
 
+def is_configured() -> bool:
+    """True when RECOGNITION_API_URL is set: the face signal then uses only this API."""
+    return _base_url() is not None
+
+
 def is_available() -> bool:
     """True when RECOGNITION_API_URL is configured and the /health endpoint responds."""
     base = _base_url()

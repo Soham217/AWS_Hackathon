@@ -65,6 +65,7 @@ Read by the Python worker (`worker/`); the backend ignores them.
 | Key | Meaning |
 | --- | --- |
 | `video.path` | Pre-recorded footage played in a loop. Empty until the footage is supplied; the worker refuses to start while it is empty. Relative paths resolve from the repository root. Recommended: ootage/demo.mp4 (copied into the image by deploy/Dockerfile). Check a clip first with scripts\check-footage.ps1; see demo/README.md. |
+| `worker.detector` | Person detector of the single-process worker: `local` (the YOLO ONNX model at `edge.modelPath`, no AWS call) or `rekognition` (DetectLabels). Optional, defaults to `rekognition`. Shipped: `local`. |
 | `worker.personMinConfidence` | Minimum Rekognition confidence (0 to 100) for a Person instance. |
 | `worker.cropPaddingFraction` | Padding added on each side of a Candidate box before cropping, as a fraction of the box size. |
 | `worker.minCropPixels` | Candidates whose box is smaller than this on the shorter side (pixels) are tracked but not scored. |

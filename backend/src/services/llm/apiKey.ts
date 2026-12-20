@@ -38,14 +38,16 @@ function readKeyFromFile(keyName: string, file: string): string | undefined {
 
 /**
  * The NVIDIA API key: the NVIDIA_API_KEY environment variable first. Only outside the deployed container,
- * the gitignored .secrets/nvidia.env is the fallback. Returns undefined when there is none. The key is
- * never logged and never written anywhere.
+ * the gitignored .secrets/nvidia.env is the fallback, then .secrets/.env. Returns undefined when there is
+ * none. The key is never logged and never written anywhere.
  */
 export function loadNvidiaApiKey(env: NodeJS.ProcessEnv = process.env, file: string = localSecretsFile()): string | undefined {
   const fromEnv = env[NVIDIA_KEY_NAME]?.trim();
   if (fromEnv) return fromEnv;
   if (isDeployed(env)) return undefined;
-  return readKeyFromFile(NVIDIA_KEY_NAME, file);
+  const fromFile = readKeyFromFile(NVIDIA_KEY_NAME, file);
+  if (fromFile || file !== localSecretsFile()) return fromFile;
+  return readKeyFromFile(NVIDIA_KEY_NAME, localEnvFile());
 }
 
 /** The OpenRouter API key, same rules: OPENROUTER_API_KEY first, then the gitignored .secrets/.env locally. */

@@ -155,6 +155,9 @@ class WorkerConfig:
     face_quality: FaceQualityConfig
     edge: EdgeConfig
     collection_prefix: str = "safehaven-"  # per-Case Rekognition collection: <prefix><caseId>
+    # Person detector of the monolith worker: "rekognition" (DetectLabels) or "local" (the YOLO ONNX model
+    # at edge.modelPath, no AWS call). Optional in config, defaults to "rekognition".
+    detector: str = "rekognition"
 
     def resolve_video_path(self) -> Path:
         if not self.video_path.strip():
@@ -260,7 +263,17 @@ def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> W
         face_quality=face_quality,
         edge=edge,
         collection_prefix=_str(aws, "rekognitionCollectionPrefix", a),
+        detector=_detector(det, d),
     )
+
+
+def _detector(det: dict[str, Any], file: str) -> str:
+    """``worker.detector``: optional, "rekognition" (default) or "local"."""
+    worker = det.get("worker") if isinstance(det.get("worker"), dict) else {}
+    value = worker.get("detector", "rekognition")
+    if value not in ("rekognition", "local"):
+        raise ConfigError(f"Invalid {file}: 'worker.detector' must be rekognition or local")
+    return value
 
 
 def load_config(directory: Path | None = None) -> WorkerConfig:

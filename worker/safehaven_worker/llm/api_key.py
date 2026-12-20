@@ -1,5 +1,5 @@
 """API keys for the model providers: the environment variable first. Only outside the deployed container,
-the gitignored ``.secrets`` files are the fallback (``nvidia.env`` for NVIDIA, ``.env`` for OpenRouter).
+the gitignored ``.secrets`` files are the fallback (``nvidia.env`` then ``.env`` for NVIDIA, ``.env`` for OpenRouter).
 The keys are never logged and never written anywhere."""
 
 from __future__ import annotations
@@ -52,7 +52,10 @@ def _load(name: str, file: Path, env: Mapping[str, str] | None = None) -> str | 
 
 
 def load_nvidia_api_key(env: Mapping[str, str] | None = None, file: Path | None = None) -> str | None:
-    return _load(NVIDIA_KEY_NAME, file or local_secrets_file(), env)
+    key = _load(NVIDIA_KEY_NAME, file or local_secrets_file(), env)
+    if key is None and file is None and not is_deployed(os.environ if env is None else env):
+        key = _read_key(NVIDIA_KEY_NAME, local_env_file())  # one .secrets/.env for every provider key
+    return key
 
 
 def load_openrouter_api_key(env: Mapping[str, str] | None = None, file: Path | None = None) -> str | None:

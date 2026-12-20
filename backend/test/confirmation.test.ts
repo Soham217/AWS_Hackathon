@@ -51,6 +51,7 @@ const caseItem = (caseId: string, status: string) => ({
   lastSeen: { lat: 26.9138, lng: 75.7895 },
   parentEmail: 'parent-test@example.com',
   photoKeys: [`cases/${caseId}/reference/1`],
+  faceCollectionId: `${collectionPrefix}${caseId}`, // recorded by the worker when it builds the collection
   uploadTokenHash: 'a'.repeat(64),
   dismissedSightings: new Set(['s1']),
   portfolio,

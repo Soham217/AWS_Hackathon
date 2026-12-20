@@ -188,12 +188,16 @@ export function createDeletionService(deps: DeletionDeps, aws: AwsConfig, option
     async deleteCase(caseId, status) {
       // Safety: an open Case is still being searched for. Callers delete only after the Case left open.
       const current = await deps.docs.send(new ddb.GetCommand({ TableName: aws.tables.cases, Key: { caseId }, ConsistentRead: true }));
-      if ((current.Item as { status?: string } | undefined)?.status === 'open') {
+      const item = current.Item as { status?: string; faceCollectionId?: string | null } | undefined;
+      if (item?.status === 'open') {
         throw new Error('refusing to delete the data of an open Case');
       }
+      // No faceCollectionId: the worker never created a Rekognition collection (no photo, or the self-hosted
+      // recognition API was used), so there is nothing to delete and no Rekognition call is made.
+      const hasCollection = Boolean(item?.faceCollectionId);
       const [s3r, collection, sightings, matchAlerts] = await Promise.all([
         step(() => deleteS3Prefix(caseId), (n) => ({ status: 'ok' as const, deletedObjects: n })),
-        step(() => deleteCollection(caseId), (d) => ({ status: 'ok' as const, deleted: d })),
+        step(() => (hasCollection ? deleteCollection(caseId) : Promise.resolve(false)), (d) => ({ status: 'ok' as const, deleted: d })),
         step(() => deleteRows(aws.tables.sightings, 'sightingId', caseId), (n) => ({ status: 'ok' as const, deletedRows: n })),
         step(() => deleteRows(aws.tables.matchAlerts, 'alertId', caseId), (n) => ({ status: 'ok' as const, deletedRows: n })),
       ]);

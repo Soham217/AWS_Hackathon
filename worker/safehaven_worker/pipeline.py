@@ -24,7 +24,7 @@ from .cases import OpenCase, OpenCasePoller
 from .config import WorkerConfig
 from .face import NO_FACE_SIGNAL, FaceSignal
 from .decision import SignalInputs, is_pass, match_score, window_alert
-from .detector import PersonDetector
+from .detector import ModelError, PersonDetector
 from .imaging import annotate_frame, crop_long_enough, crop_person, encode_jpeg
 from .llm.types import LlmConfigError, LlmOutputError, LlmProviderError
 from .resilience import CallBudgetExceeded
@@ -181,6 +181,10 @@ class FrameAnalyzer:
             return stats
         except (ClientError, BotoCoreError) as err:
             lg.error("rekognition DetectLabels failed", error=lg.describe_error(err))
+            stats.skipped += 1
+            return stats
+        except ModelError as err:
+            lg.error("local person detection failed", error=str(err))
             stats.skipped += 1
             return stats
 

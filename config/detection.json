@@ -3,6 +3,7 @@
     "path": "footage/footage-1.mp4"
   },
   "worker": {
+    "detector": "local",
     "personMinConfidence": 60,
     "cropPaddingFraction": 0.15,
     "minCropPixels": 24,
@@ -55,7 +56,7 @@
     "inputSize": 640,
     "confidence": 0.25,
     "nmsIou": 0.45,
-    "normalizedBoxes": true,
+    "normalizedBoxes": false,
     "spoolDir": "worker/tmp/edge-spool",
     "spoolMaxMessages": 200,
     "pollSeconds": 0.5,

@@ -192,3 +192,17 @@ class LocalPersonDetector:
             if box is not None:
                 boxes.append(box)
         return boxes
+
+
+class LocalJpegDetector:
+    """``LocalPersonDetector`` behind the monolith's ``detect(jpeg)`` interface (``worker.detector: local``).
+    Lets the single-process worker find people without Rekognition."""
+
+    def __init__(self, local: LocalPersonDetector) -> None:
+        self._local = local
+
+    def detect(self, jpeg: bytes) -> list[Box]:
+        frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise ModelError("frame could not be decoded")
+        return self._local.detect(frame)

@@ -22,7 +22,7 @@ from .cases import OpenCasePoller
 from .cloud import CloudWorker
 from .config import ConfigError, WorkerConfig, load_config
 from .counting import CallCounter
-from .detector import LocalPersonDetector, ModelError, PersonDetector
+from .detector import LocalJpegDetector, LocalPersonDetector, ModelError, PersonDetector
 from .drone_track import DroneLocator, load_location_config
 from .edge import EdgeAnalyzer, EdgeWorker
 from .face import FaceSignal
@@ -69,6 +69,13 @@ def _candidates(cfg: WorkerConfig, rekognition, s3, dynamodb, sleep, counter: Ca
     return frames, candidates
 
 
+def _local_detector(cfg: WorkerConfig) -> LocalPersonDetector:
+    """The YOLO ONNX detector at edge.modelPath: used by the edge side and by the monolith with worker.detector=local."""
+    return LocalPersonDetector(cfg.resolve_edge_model_path(), cfg.edge.input_size, cfg.edge.confidence,
+                               cfg.edge.nms_iou, cfg.edge.model_format,
+                               normalized_boxes=cfg.edge.normalized_boxes)
+
+
 def build_worker(cfg: WorkerConfig, stop: threading.Event, counter: CallCounter | None = None,
                  video_path=None, clock=None) -> tuple[Worker, VideoSource]:
     """Wires the real boto3 clients to the monolith worker. ``clock`` defaults to a monotonic loop clock."""
@@ -85,8 +92,11 @@ def build_worker(cfg: WorkerConfig, stop: threading.Event, counter: CallCounter 
     loop_clock = clock or (lambda: time.monotonic() - t0)
     sleep = lambda seconds: stop.wait(max(0.0, seconds))  # noqa: E731 - wakes immediately on shutdown
     lim = cfg.limits
-    detector = PersonDetector(rekognition, CallLimiter("rekognition", lim.max_rekognition_calls_per_minute),
-                              lim.person_min_confidence, lim.max_retries, sleep)
+    if cfg.detector == "local":
+        detector = LocalJpegDetector(_local_detector(cfg))
+    else:
+        detector = PersonDetector(rekognition, CallLimiter("rekognition", lim.max_rekognition_calls_per_minute),
+                                  lim.person_min_confidence, lim.max_retries, sleep)
     frames, candidates = _candidates(cfg, rekognition, s3, dynamodb, sleep, counter)
     analyzer = FrameAnalyzer(cfg, detector, IouTracker(lim.track_iou_threshold, lim.track_max_gap_seconds),
                              frames, candidates)
@@ -102,9 +112,7 @@ def build_edge(cfg: WorkerConfig, stop: threading.Event, video_path=None, clock=
     loop_clock = clock or (lambda: time.monotonic() - t0)
     sleep = lambda seconds: stop.wait(max(0.0, seconds))  # noqa: E731
     lim = cfg.limits
-    detector = LocalPersonDetector(cfg.resolve_edge_model_path(), cfg.edge.input_size, cfg.edge.confidence,
-                                   cfg.edge.nms_iou, cfg.edge.model_format,
-                                   normalized_boxes=cfg.edge.normalized_boxes)
+    detector = _local_detector(cfg)
     analyzer = EdgeAnalyzer(cfg, detector, IouTracker(lim.track_iou_threshold, lim.track_max_gap_seconds),
                             FileSpool(cfg.resolve_spool_dir(), cfg.edge.spool_max_messages))
     worker = EdgeWorker(FrameSampler(source, cfg.analysis_fps), analyzer, loop_clock, sleep, stop)
@@ -142,12 +150,13 @@ def _run_monolith() -> int:
         stop = threading.Event()
         counter = CallCounter()
         worker, source = build_worker(cfg, stop, counter)
-    except (ConfigError, VideoError) as err:
+    except (ConfigError, VideoError, ModelError) as err:
         lg.error("worker cannot start", error=str(err))
         return 2
     _install_signals(stop)
     lg.info("worker started", videoSeconds=round(source.duration, 2), videoFps=source.fps,
-            analysisFps=cfg.analysis_fps, region=cfg.region, modelProvider=f"{cfg.llm.provider}/{cfg.llm.model_id}")
+            analysisFps=cfg.analysis_fps, region=cfg.region, modelProvider=f"{cfg.llm.provider}/{cfg.llm.model_id}",
+            detector=cfg.detector)
     try:
         worker.run()
     finally:

@@ -35,6 +35,24 @@ the cloud needs the same AWS access as the monolith):
 
 Exit code 2 and a logged reason if the config is invalid, `video.path` is empty or the file cannot be opened (edge mode also exits 2 when `edge.modelPath` is empty or missing). Ctrl+C or SIGTERM stops it cleanly and logs the real API call counts. Logs are JSON lines on stdout. Image bytes, emails and description text are never logged.
 
+## Running without Rekognition
+
+The shipped config runs the single-process worker with no Rekognition call:
+
+- `worker.detector: "local"` in `config/detection.json` finds people with the YOLO ONNX model at `edge.modelPath`
+  (`worker/tmp/yolov8n.onnx`, gitignored). Export it once with Ultralytics:
+  `pip install ultralytics onnx && yolo export model=yolov8n.pt format=onnx imgsz=640 opset=12`, then copy
+  `yolov8n.onnx` to `worker/tmp/`. Ultralytics exports pixel boxes, so `edge.normalizedBoxes` is `false`.
+- `RECOGNITION_API_URL` (for example `http://127.0.0.1:8000`, see `recognition-api/README.md`) makes the face
+  signal use only the self-hosted ArcFace API: reference photos go to `/enroll`, Candidate crops to `/match`.
+  No face collection is created and the DetectFaces quality gate is not applied; ArcFace's `face_found` is the gate.
+- The description score needs a vision model: `llm.provider` is `nvidia` (key `NVIDIA_API_KEY`, from the
+  environment, `.secrets/nvidia.env` or `.secrets/.env`).
+
+```bash
+RECOGNITION_API_URL=http://127.0.0.1:8000 .venv/bin/python -m safehaven_worker
+```
+
 ## Tests
 
 ```powershell
