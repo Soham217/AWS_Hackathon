@@ -18,6 +18,7 @@ tmp/
 *.tmp
 .vite/
 zone-qr/
+deploy/ec2-userdata-filled.sh
 
 # Demo footage is supplied by the team and not committed (see footage/README.md)
 footage/*
