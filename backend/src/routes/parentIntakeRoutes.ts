@@ -20,5 +20,6 @@ export function parentIntakeRoutes(deps: RouteDeps): express.Router {
   router.get('/zones', zones.list);
   router.post('/cases/:id/photos/upload-urls', limiter, photos.uploadUrls);
   router.post('/cases/:id/photos/complete', limiter, photos.complete);
+  router.post('/cases/:id/photos/upload', limiter, photos.uploadMiddleware, photos.uploadDirect);
   return router;
 }
