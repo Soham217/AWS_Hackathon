@@ -1,8 +1,9 @@
-﻿# Demo footage
+# Demo footage
 
-Put the pre-recorded drone clip here (for example `footage/demo.mp4`), then set `video.path` in `config/detection.json` to `footage/demo.mp4`.
+The drone footage is at `footage/footage-1.mp4` (8.7 MB, H.264 MP4).
+`video.path` in `config/detection.json` already points to it.
 
-- The clip is **not committed** (`.gitignore`). Whether to publish it is the team's decision (it shows real people).
-- It **is copied into the Docker image** (`deploy/Dockerfile`: `COPY footage ./footage`), so the Fargate worker plays the same file. Rebuild and redeploy the image after changing it (`deploy/README.md`).
-- Check it first: `powershell -File scripts\check-footage.ps1 -Path footage\demo.mp4`. Requirements and a shooting checklist are in `demo/README.md`.
-- Use H.264 MP4 at 1280x720 or 1920x1080, 2 to 3 minutes, no audio needed. Keep it under about 200 MB so the image stays small.
+- The clip is **not committed to git history** (`.gitignore` covers `footage/*.mp4`). The file must be present locally and in the Docker image.
+- It **is copied into the Docker image** (`deploy/Dockerfile`: `COPY footage ./footage`), so the Fargate worker plays the same file. Rebuild and redeploy the image after changing it (`deploy/EC2-DEPLOY.md`).
+- Check it first: `powershell -File scripts\check-footage.ps1 -Path footage\footage-1.mp4`. Requirements and a shooting checklist are in `demo/README.md`.
+- Format: H.264 MP4, 720p or 1080p, no audio needed. Keep it under ~200 MB so the image stays small.

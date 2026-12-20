@@ -29,10 +29,9 @@ aws budgets describe-budgets --account-id 397759109580 --profile <ADMIN_PROFILE>
 
 ## B. Footage
 
-- [ ] **Footage chosen or shot** against the checklist in `demo/README.md`. You have the right to show it. Bystanders are real people; consider telling them.
-- [ ] **Saved as `footage\demo.mp4`** (H.264, 720p or 1080p, 2 to 3 minutes).
-- [ ] **`powershell -File scripts\check-footage.ps1 -Path footage\demo.mp4` run.** Exit code 0, every WARN read and either fixed or accepted. People are present in most sampled frames and the known person's face reaches 40 px for at least part of the clip.
-- [ ] **`video.path` set** to `footage/demo.mp4` in `config/detection.json`.
+- [ ] **Footage present** at `footage\footage-1.mp4` (already in the repo). You have the right to show it. Bystanders are real people; consider telling them.
+- [ ] **`powershell -File scripts\check-footage.ps1 -Path footage\footage-1.mp4` run.** Exit code 0, every WARN read and either fixed or accepted. People are present in most sampled frames and the known person's face reaches 40 px for at least part of the clip.
+- [ ] **`video.path` set** to `footage/footage-1.mp4` in `config/detection.json` ✅ already set.
 - [ ] **You wrote the three inputs**: a description that matches the known person (`DEMO_CASE1_DESCRIPTION`), one that matches nobody (`DEMO_CASE2_DESCRIPTION`), and a face photo of the known person (`DEMO_CASE1_PHOTO`, optional).
 
 ## C. Local dry run (cheap, before any deploy)
@@ -49,7 +48,7 @@ aws budgets describe-budgets --account-id 397759109580 --profile <ADMIN_PROFILE>
 Prerequisites: Docker Desktop running, an admin-capable CLI profile (the `safehaven` dev profile is too narrow), `config/aws.json` has the Cognito ids. Commands are the order in `deploy/README.md`:
 
 - [ ] **Docker installed and running** (`docker version`).
-- [ ] Footage is in `footage\` before the image is built (the Dockerfile copies it; `video.path` is relative to `/app`).
+- [ ] Footage is in `footage\footage-1.mp4` before the image is built (the Dockerfile copies it; `video.path` is relative to `/app`).
 - [ ] `powershell -File deploy\create-ecr-and-push.ps1 -Profile <ADMIN_PROFILE>` pushed the image.
 - [ ] `powershell -File deploy\create-fargate-service.ps1 -Profile <ADMIN_PROFILE>` printed an `https://` API URL (saved as `deploy.apiUrl`).
 - [ ] `powershell -File deploy\create-amplify-app.ps1 -Profile <ADMIN_PROFILE>` printed the Amplify URL (saved as `deploy.amplifyUrl`).

@@ -12,7 +12,7 @@ It talks to DynamoDB, S3 and Rekognition directly with boto3, and to the model p
 cd worker
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt   # Python 3.14 has wheels for everything pinned
-$env:AWS_PROFILE = 'safehaven'
+$env:AWS_PROFILE = 'soham'
 ```
 
 Pinned in `requirements.txt`: boto3, numpy, opencv-python-headless. (`pip.exe` is blocked by Application Control on this machine; always use `python -m pip`.)
@@ -20,8 +20,8 @@ Pinned in `requirements.txt`: boto3, numpy, opencv-python-headless. (`pip.exe` i
 ## Run
 
 ```powershell
-# 1. set video.path in config/detection.json (relative paths resolve from the repo root)
-$env:AWS_PROFILE = 'safehaven'
+# video.path in config/detection.json is already set to footage/footage-1.mp4
+$env:AWS_PROFILE = 'soham'
 .\.venv\Scripts\python.exe -m safehaven_worker
 ```
 
@@ -56,7 +56,7 @@ RECOGNITION_API_URL=http://127.0.0.1:8000 .venv/bin/python -m safehaven_worker
 ## Tests
 
 ```powershell
-$env:AWS_PROFILE = 'safehaven'
+$env:AWS_PROFILE = 'soham'
 .\.venv\Scripts\python.exe -m pytest -q -rs      # unit tests plus real Rekognition / S3 / DynamoDB tests
 .\.venv\Scripts\python.exe -m pytest -q -k "not aws"   # offline unit tests only
 .\.venv\Scripts\python.exe -m pip_audit -r requirements.txt

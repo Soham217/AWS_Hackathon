@@ -66,7 +66,7 @@ Prerequisites once: `npm install` in `backend/`, the worker venv from `worker/RE
 powershell -File scripts\verify-aws.ps1
 
 # 1. Footage: check it, then set video.path in config\detection.json (see below)
-powershell -File scripts\check-footage.ps1 -Path footage\demo.mp4
+powershell -File scripts\check-footage.ps1 -Path footage/footage-1.mp4
 
 # 2. Backend + Drone simulator (terminal 1)
 cd backend
@@ -113,9 +113,9 @@ The suite runs from your machine, so the SNS subscription check and the evidence
 
 ## Wiring the footage
 
-1. Put the clip at `footage/demo.mp4` (the `footage/` folder is gitignored except its README and is copied into the image).
-2. Check it: `powershell -File scripts\check-footage.ps1 -Path footage\demo.mp4`. It opens the file with OpenCV, prints duration, fps and resolution, samples frames, runs real Rekognition `DetectLabels` (Person count) and `DetectFaces` on person crops, applies `faceQuality` from `config/detection.json`, and prints advice. A few cents at most. It exits 0 when the file is usable, 1 for a file problem, 2 when Rekognition is blocked.
-3. Set `"video": { "path": "footage/demo.mp4" }` in `config/detection.json`. Relative paths resolve from the repository root; the worker refuses to start while it is empty or the file is missing.
+1. Put the clip at `footage/footage-1.mp4` (the `footage/` folder is gitignored except its README and is copied into the image).
+2. Check it: `powershell -File scripts\check-footage.ps1 -Path footage/footage-1.mp4`. It opens the file with OpenCV, prints duration, fps and resolution, samples frames, runs real Rekognition `DetectLabels` (Person count) and `DetectFaces` on person crops, applies `faceQuality` from `config/detection.json`, and prints advice. A few cents at most. It exits 0 when the file is usable, 1 for a file problem, 2 when Rekognition is blocked.
+3. ``video.path`` is already set to ``footage/footage-1.mp4`` in ``config/detection.json``.
 4. Restart the worker. For the deployed stack rebuild and push the image (`deploy/README.md`, "Redeploy backend").
 
 ## What the footage needs
@@ -141,7 +141,7 @@ The suite runs from your machine, so the SNS subscription check and the evidence
 - [ ] I have a clear photo of the known person's face (optional, for the photo Case).
 - [ ] The clip is 2 to 3 minutes, 720p or 1080p, H.264 MP4.
 - [ ] `scripts\check-footage.ps1` runs without a FAIL and I have read every WARN.
-- [ ] It is saved as `footage\demo.mp4` and `video.path` is set.
+- [ ] It is saved as `footage/footage-1.mp4` and `video.path` is set.
 
 Privacy note for the footage: the system keeps all frames for up to 24 hours including bystanders' faces (ADR 0002). Real footage of other people therefore ends up in the S3 bucket during your tests. Delete test data when done (the suite's cleanup does this for its own Cases; the bucket lifecycle rule removes the rest within a day).
 
