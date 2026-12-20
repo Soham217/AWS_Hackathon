@@ -254,11 +254,11 @@ def test_candidate_window_rule_raises_one_alert_then_stops_scoring(cfg):
     annotate = lambda label: np.full((40, 20, 3), 128, dtype=np.uint8)
     outcomes = [scorer.score(CASE, "s1", (0.1, 0.1, 0.2, 0.2), 1_700_000_000_000 + i * 1000, float(i), CROP,
                              "cases/case1/crops/x.jpg", annotate, frame_size=(320, 240)) for i in range(4)]
-    assert [o.alerted for o in outcomes] == [False, False, True, False]
-    assert outcomes[3].ignored
+    assert [o.alerted for o in outcomes] == [False, True, False, False]
+    assert outcomes[2].ignored
     assert len(store.alerts) == 1
     assert store.alerts[0].frame_size == (320, 240)
-    assert len([k for k in frames.puts if "/crops/" in k]) == 3  # a crop per scored frame, not after the alert
+    assert len([k for k in frames.puts if "/crops/" in k]) == 2  # a crop per scored frame, not after the alert
     assert len([k for k in frames.puts if "/annotated/" in k]) == 1
 
 

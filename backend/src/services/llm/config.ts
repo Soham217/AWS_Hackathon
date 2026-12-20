@@ -40,6 +40,11 @@ export const openrouterBlockSchema = z
     baseUrl: z.string().url().default('https://openrouter.ai/api/v1'),
     /** Ask for `response_format: json_object` on structured calls. Off by default: not every free model supports it. */
     jsonMode: z.boolean().default(false),
+    /**
+     * Reasoning models otherwise spend the whole token budget thinking (finish_reason "length", no answer).
+     * "off" sends reasoning: { enabled: false }; low/medium/high send reasoning: { effort }.
+     */
+    reasoningEffort: z.enum(['off', 'low', 'medium', 'high']).optional(),
   })
   .strict();
 

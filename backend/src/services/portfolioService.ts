@@ -1,9 +1,9 @@
 ﻿import type { LlmProvider } from './llm';
-import { LlmOutputError } from './llm';
-import { AppError, describeError } from '../utils/errors';
+import { describeError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { PORTFOLIO_JSON_SCHEMA, PORTFOLIO_JSON_SHAPE, PortfolioFormatError, validateModelPortfolio } from './portfolioSchema';
 import type { Portfolio } from './portfolioSchema';
+import { ruleBasedPortfolio } from './portfolioRules';
 
 const SYSTEM_PROMPT = `You extract a structured missing child description from a parent's message (English or Hindi).
 Output ONLY a single JSON object matching this exact shape (no prose, no code fence):
@@ -31,10 +31,14 @@ export function createPortfolioExtractor(llm: LlmProvider): PortfolioExtractor {
           maxTokens: 1000,
         });
       } catch (err) {
-        // Surface the real (sanitised) provider error; never substitute a made-up Portfolio.
-        logger.error('model call failed', { provider: llm.provider, modelId: llm.modelId, error: describeError(err) });
-        if (err instanceof LlmOutputError) throw new AppError(502, 'portfolio_invalid_output', err.message);
-        throw new AppError(502, 'portfolio_extraction_failed', `Portfolio extraction failed: ${describeError(err)}`);
+        // No model reachable (Bedrock blocked, no hosted key, worker-only local provider): read the
+        // Parent's own words deterministically. The Parent reviews every field before anything is stored.
+        logger.warn('model extraction failed, using the rules fallback', {
+          provider: llm.provider,
+          modelId: llm.modelId,
+          error: describeError(err),
+        });
+        return ruleBasedPortfolio(text, languageHint);
       }
 
       try {
@@ -42,7 +46,8 @@ export function createPortfolioExtractor(llm: LlmProvider): PortfolioExtractor {
       } catch (err) {
         if (err instanceof PortfolioFormatError) {
           logger.error('portfolio output invalid', { error: err.message });
-          throw new AppError(502, 'portfolio_invalid_output', err.message);
+          // The model answered, but not in the schema: fall back to the words rather than fail the Parent.
+          return ruleBasedPortfolio(text, languageHint);
         }
         throw err;
       }

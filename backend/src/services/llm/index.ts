@@ -50,6 +50,7 @@ export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: Legac
     if (!loadOpenRouterApiKey()) {
       logger.warn('OPENROUTER_API_KEY is not available: model calls will fail until it is set', { provider: 'openrouter' });
     }
+    const effort = resolved.openrouter.reasoningEffort;
     return createNvidiaProvider({
       config: resolved.openrouter,
       temperature: resolved.temperature,
@@ -57,6 +58,7 @@ export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: Legac
       providerName: 'openrouter',
       keyName: 'OPENROUTER_API_KEY',
       keyHint: '.secrets/.env',
+      reasoning: effort === 'off' ? { enabled: false } : effort ? { effort } : undefined,
     });
   }
   if (!resolved.bedrock) throw new LlmConfigError('llm.bedrock is missing');

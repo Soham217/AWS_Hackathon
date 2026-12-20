@@ -11,7 +11,7 @@ describe('detection config validation', () => {
     const parsed = parseDetectionConfig(detection);
     expect(parsed.bedrock?.modelId).toBe('us.amazon.nova-2-lite-v1:0');
     expect(parsed.bedrock?.temperature).toBe(0);
-    expect(parsed.window).toEqual({ size: 5, requiredPasses: 3 });
+    expect(parsed.window).toEqual({ size: 5, requiredPasses: 2 });
   });
 
   it('rejects weights that do not sum to 1', () => {

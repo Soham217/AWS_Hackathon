@@ -117,6 +117,7 @@ export function createApp(options: AppOptions = {}): express.Express {
       zones,
       fleet,
       simulation: config.simulation,
+      detection: config.detection,
       coordinatorOnly: requireCoordinator(config.aws.cognito),
       parentRateLimitPerMinute: options.parentRateLimitPerMinute ?? Number(process.env.PARENT_RATE_LIMIT_PER_MINUTE ?? 10),
       transcription: options.transcription ?? createTranscriptionProvider(clients, config.aws, config.detection),

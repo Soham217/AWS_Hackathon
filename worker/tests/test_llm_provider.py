@@ -17,6 +17,15 @@ from safehaven_worker.llm.types import LlmProviderError
 SHIPPED = json.loads((config_dir() / "detection.json").read_text(encoding="utf-8-sig"))
 AWS = json.loads((config_dir() / "aws.json").read_text(encoding="utf-8-sig"))
 
+NVIDIA = {
+    "modelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "baseUrl": "https://integrate.api.nvidia.com/v1",
+    "timeoutSeconds": 60,
+    "maxRetries": 2,
+    "jsonMode": True,
+    "enableThinking": False,
+}
+
 
 def det(**edits):
     d = copy.deepcopy(SHIPPED)
@@ -33,16 +42,15 @@ def det(**edits):
 
 
 class TestSelection:
-    def test_shipped_config_selects_nvidia(self):
+    def test_shipped_config_selects_bedrock(self):
         s = resolve_llm_settings(SHIPPED)
-        assert s.provider == "nvidia" and s.model_id == SHIPPED["llm"]["nvidia"]["modelId"]
+        assert s.provider == "bedrock" and s.model_id == "us.amazon.nova-2-lite-v1:0"
         p = create_llm_provider(s)
-        assert (p.provider, p.model_id) == ("nvidia", s.model_id)
+        assert (p.provider, p.model_id) == ("bedrock", s.model_id)
 
     def test_changing_only_the_provider_selects_nvidia(self):
-        s = resolve_llm_settings(det(**{"llm.provider": "nvidia"}))
-        assert (s.provider, s.model_id, s.base_url) == (
-            "nvidia", SHIPPED["llm"]["nvidia"]["modelId"], SHIPPED["llm"]["nvidia"]["baseUrl"])
+        s = resolve_llm_settings(det(**{"llm.provider": "nvidia", "llm.nvidia": NVIDIA}))
+        assert (s.provider, s.model_id, s.base_url) == ("nvidia", NVIDIA["modelId"], NVIDIA["baseUrl"])
         p = create_llm_provider(s)
         assert (p.provider, p.model_id) == ("nvidia", s.model_id)
 
@@ -80,7 +88,7 @@ class TestSelection:
 
     def test_unknown_keys_in_a_block_are_rejected(self):
         with pytest.raises(LlmConfigError, match="unknown key"):
-            resolve_llm_settings(det(**{"llm.provider": "nvidia", "llm.nvidia.modelid": "x"}))
+            resolve_llm_settings(det(**{"llm.provider": "nvidia", "llm.nvidia": {**NVIDIA, "modelid": "x"}}))
 
 
 class TestApiKey:

@@ -50,7 +50,6 @@ input, select, textarea {
   .sh-card {
     @apply rounded-3xl border border-line bg-card shadow-card;
   }
-
   .sh-label {
     @apply block text-[13px] font-semibold text-ink-soft;
   }
@@ -90,4 +89,13 @@ input, select, textarea {
   .sh-eyebrow {
     @apply text-[10px] font-bold uppercase tracking-[0.18em] text-muted;
   }
+}
+
+/* Drone feed scan line */
+@keyframes scan {
+  0% { transform: translateY(-120%); }
+  100% { transform: translateY(520%); }
+}
+.animate-scan {
+  animation: scan 5.5s linear infinite;
 }

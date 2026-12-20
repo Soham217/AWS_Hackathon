@@ -20,6 +20,8 @@ KEY = load_nvidia_api_key()
 needs_key = pytest.mark.skipif(KEY is None, reason="NVIDIA_API_KEY is not set and .secrets/nvidia.env is missing: real NVIDIA calls skipped")
 
 DET = json.loads((config_dir() / "detection.json").read_text(encoding="utf-8-sig"))
+if "nvidia" not in DET.get("llm", {}):
+    pytest.skip("the shipped config has no llm.nvidia block: NVIDIA integration tests skipped", allow_module_level=True)
 # These tests exercise the NVIDIA-hosted API directly, whatever the shipped llm.provider is.
 SETTINGS = resolve_llm_settings({**DET, "llm": {**DET["llm"], "provider": "nvidia"}})
 HINDI = "\u0932\u093e\u0932 \u091c\u0948\u0915\u0947\u091f \u0914\u0930 \u0928\u0940\u0932\u093e \u092c\u0948\u0917 \u0935\u093e\u0932\u093e \u091b\u0939 \u0938\u093e\u0932 \u0915\u093e \u0932\u0921\u093c\u0915\u093e"

@@ -11,7 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .llm import LlmImage, LlmOutputError, LlmProvider
+from . import logging_util as lg
+from .llm import LlmConfigError, LlmImage, LlmOutputError, LlmProvider, LlmProviderError
 from .resilience import CallLimiter
 
 OUTPUT_SHAPE = """{
@@ -138,12 +139,13 @@ class DescriptionScorer:
     this class only builds the request and validates the answer strictly.
     """
 
-    def __init__(self, llm: LlmProvider, limiter: CallLimiter | None = None) -> None:
+    def __init__(self, llm: LlmProvider, limiter: CallLimiter | None = None, fallback: Any | None = None) -> None:
         self._llm = llm
         self._limiter = limiter  # the cap the adapter enforces; kept for inspection
+        self._fallback = fallback  # AWS-only estimate when no vision-language model is reachable
 
     def score(self, crop_jpeg: bytes, portfolio: dict[str, Any]) -> DescriptionScore:
-        """One model call: the crop image plus the Portfolio JSON. Errors surface unchanged."""
+        """One model call: the crop image plus the Portfolio JSON. Errors surface unchanged (or fall back)."""
         try:
             data = self._llm.generate_structured(
                 task="description-score",
@@ -153,6 +155,9 @@ class DescriptionScorer:
                 json_schema=SCORE_JSON_SCHEMA,
                 max_tokens=1200,
             )
-        except LlmOutputError as err:
-            raise ScoreFormatError(str(err)) from err
-        return validate_score(data)
+            return validate_score(data)
+        except (ScoreFormatError, LlmOutputError, LlmProviderError, LlmConfigError) as err:
+            if self._fallback is None:
+                raise
+            lg.warn("description model unavailable, using the AWS label fallback", reason=str(err)[:220])
+            return self._fallback.score(crop_jpeg, portfolio)

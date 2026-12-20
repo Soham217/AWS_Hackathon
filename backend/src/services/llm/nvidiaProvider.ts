@@ -20,6 +20,8 @@ export interface NvidiaProviderOptions {
   providerName?: LlmProviderName;
   keyName?: string;
   keyHint?: string;
+  /** Sent as the OpenRouter `reasoning` body field (reasoning models otherwise return no answer). */
+  reasoning?: { enabled?: boolean; effort?: string };
 }
 
 interface ChatResult {
@@ -48,6 +50,7 @@ export function createNvidiaProvider(opts: NvidiaProviderOptions): LlmProvider {
     };
     if (json && config.jsonMode) body.response_format = { type: 'json_object' };
     if (config.enableThinking === false) body.chat_template_kwargs = { enable_thinking: false };
+    if (opts.reasoning) body.reasoning = opts.reasoning;
     const payload = JSON.stringify(body);
     const started = Date.now();
 

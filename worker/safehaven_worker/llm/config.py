@@ -31,6 +31,7 @@ class LlmSettings:
     json_mode: bool = True  # nvidia, openrouter: ask for response_format json_object on structured calls
     enable_thinking: bool | None = None  # nvidia: False sends chat_template_kwargs.enable_thinking=false
     min_output_tokens: int | None = None  # nvidia: floor for max_tokens
+    reasoning_effort: str | None = None  # openrouter: off/low/medium/high -> reasoning body field
 
 
 def _obj(parent: dict[str, Any], key: str, where: str) -> dict[str, Any] | None:
@@ -141,16 +142,20 @@ def resolve_llm_settings(det: dict[str, Any]) -> LlmSettings:
     if provider == "openrouter":
         if orouter is None:
             raise LlmConfigError('llm.provider is "openrouter" but the llm.openrouter block is missing')
-        _check_keys(orouter, {"modelId", "baseUrl", "timeoutSeconds", "maxRetries", "jsonMode"}, "llm.openrouter")
+        _check_keys(orouter, {"modelId", "baseUrl", "timeoutSeconds", "maxRetries", "jsonMode", "reasoningEffort"}, "llm.openrouter")
         model = _text(orouter, "modelId", "llm.openrouter", None)
         if model is None:
             raise LlmConfigError("llm.openrouter.modelId is required")
+        effort = _text(orouter, "reasoningEffort", "llm.openrouter", None)
+        if effort is not None and effort not in ("off", "low", "medium", "high"):
+            raise LlmConfigError("llm.openrouter.reasoningEffort must be off, low, medium or high")
         return LlmSettings(
             provider="openrouter", model_id=model, temperature=float(temp),
             timeout_seconds=float(_num(orouter, "timeoutSeconds", "llm.openrouter", 60.0, positive=True) or 60.0),
             max_retries=int(_num(orouter, "maxRetries", "llm.openrouter", 2, 0, 10, integer=True) or 0),
             base_url=str(_text(orouter, "baseUrl", "llm.openrouter", DEFAULT_OPENROUTER_BASE_URL)),
             json_mode=bool(_bool(orouter, "jsonMode", "llm.openrouter", False)),
+            reasoning_effort=effort,
         )
 
     if provider == "local":

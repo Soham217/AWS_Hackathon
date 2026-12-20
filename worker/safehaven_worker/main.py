@@ -26,6 +26,7 @@ from .detector import LocalJpegDetector, LocalPersonDetector, ModelError, Person
 from .drone_track import DroneLocator, load_location_config
 from .edge import EdgeAnalyzer, EdgeWorker
 from .face import FaceSignal
+from .label_scorer import AwsLabelScorer
 from .llm import create_llm_provider
 from .pipeline import CandidateScorer, FrameAnalyzer, Worker
 from .resilience import CallLimiter
@@ -60,7 +61,7 @@ def _candidates(cfg: WorkerConfig, rekognition, s3, dynamodb, sleep, counter: Ca
     llm = create_llm_provider(cfg.llm, before_attempt=before_model_attempt, sleep=sleep)
     frames = FrameStore(s3, cfg.bucket)
     candidates = CandidateScorer(
-        cfg, DescriptionScorer(llm, model_limiter), frames,
+        cfg, DescriptionScorer(llm, model_limiter, fallback=AwsLabelScorer(rekognition)), frames,
         Store(dynamodb, cfg.sightings_table, cfg.match_alerts_table,
               DroneLocator(dynamodb, load_location_config())),
         faces=FaceSignal(cfg, rekognition, s3, dynamodb.Table(cfg.cases_table),

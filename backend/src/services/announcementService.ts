@@ -1,5 +1,6 @@
 import polly = require('@aws-sdk/client-polly');
 import type { AwsConfig, DetectionConfig } from '../utils/config';
+import { logger } from '../utils/logger';
 import type { LlmProvider } from './llm';
 import type { Portfolio } from './portfolioSchema';
 
@@ -58,6 +59,38 @@ export function validateAnnouncementText(raw: string): string {
   return text;
 }
 
+const COLOUR_HI: Record<string, string> = {
+  red: 'लाल', blue: 'नीला', green: 'हरा', yellow: 'पीला', black: 'काला', white: 'सफ़ेद',
+  orange: 'नारंगी', pink: 'गुलाबी', purple: 'बैंगनी', brown: 'भूरा', grey: 'धूसर',
+};
+
+const GARMENT_HI: Record<string, string> = {
+  jacket: 'जैकेट', 't-shirt': 'टी-शर्ट', shirt: 'शर्ट', hoodie: 'हुडी', jeans: 'जींस',
+  trousers: 'पैंट', shorts: 'शॉर्ट्स', dress: 'ड्रेस', skirt: 'स्कर्ट', sweater: 'स्वेटर',
+  shoes: 'जूते', cap: 'टोपी', glasses: 'चश्मा',
+};
+
+const hiColour = (c: string) => COLOUR_HI[c.toLowerCase()] ?? c;
+const hiGarment = (g: string) => GARMENT_HI[g.toLowerCase()] ?? g;
+
+/**
+ * Deterministic Hindi announcement built only from the Portfolio facts. Used when no model is
+ * reachable (Bedrock blocked, hosted provider down) so the loudspeaker message still exists.
+ */
+export function templateAnnouncement(input: AnnouncementInput): string {
+  const p = input.portfolio;
+  const parts: string[] = [];
+  parts.push(p.approximateAge ? `${p.approximateAge} का बच्चा` : 'एक बच्चा');
+  const clothes = p.clothing
+    .map((c) => (c.colour ? `${hiColour(c.colour)} ${hiGarment(c.item)}` : hiGarment(c.item)))
+    .join(', ');
+  if (clothes) parts.push(`${clothes} पहने हुए`);
+  if (p.backpack.present) parts.push(p.backpack.colour ? `${hiColour(p.backpack.colour)} बैकपैक लिए हुए` : 'बैकपैक लिए हुए');
+  if (p.hair) parts.push(`${p.hair} बाल`);
+  const place = input.zoneLabelHi ? `${input.zoneLabelHi} के पास` : 'मेले में';
+  return `ध्यान दें: ${place} ${parts.join(', ')} मिला है। कृपया माता-पिता या अभिभावक तुरंत सुरक्षा कर्मचारियों से संपर्क करें।`;
+}
+
 export function createAnnouncementService(
   llm: LlmProvider,
   pollyClient: polly.PollyClient,
@@ -83,12 +116,17 @@ export function createAnnouncementService(
   }
 
   async function compose(input: AnnouncementInput): Promise<string> {
-    const text = await llm.generateText({
-      task: 'announcement-composition',
-      userText: buildAnnouncementPrompt(input),
-      maxTokens: 600,
-    });
-    return validateAnnouncementText(text);
+    try {
+      const text = await llm.generateText({
+        task: 'announcement-composition',
+        userText: buildAnnouncementPrompt(input),
+        maxTokens: 600,
+      });
+      return validateAnnouncementText(text);
+    } catch (err) {
+      logger.warn('announcement composition failed, using the Hindi template', { error: errString(err) });
+      return templateAnnouncement(input);
+    }
   }
 
   return {

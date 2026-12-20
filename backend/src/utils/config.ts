@@ -36,6 +36,8 @@ const pct = z.number().min(0).max(100);
 
 const detectionSchema = z
   .object({
+    /** The footage the worker analyses. The coordinator's drone-feed panel streams the same file. */
+    video: z.object({ path: z.string().min(1) }).optional(),
     /** Model provider adapter (ADR 0004): which provider and its settings. */
     llm: llmSchema.optional(),
     /** Deprecated alias of llm.bedrock.modelId and llm.temperature. Still read; see config/README.md. */

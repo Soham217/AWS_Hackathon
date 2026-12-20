@@ -10,12 +10,13 @@ import type { PhotoService } from '../services/photoService';
 import type { PortfolioExtractor } from '../services/portfolioService';
 import type { TranscriptionProvider } from '../services/transcriptionProvider';
 import type { VolunteerService } from '../services/volunteerService';
-import type { SimulationConfig } from '../utils/config';
+import type { SimulationConfig, DetectionConfig } from '../utils/config';
 import type { Zone } from '../utils/zones';
 import { alertRoutes } from './alertRoutes';
 import { auditRoutes } from './auditRoutes';
 import { caseRoutes } from './caseRoutes';
 import { droneRoutes } from './droneRoutes';
+import { droneFeedRoutes } from './droneFeedRoutes';
 import { decisionRoutes } from './decisionRoutes';
 import { healthRoutes } from './healthRoutes';
 import { parentIntakeRoutes } from './parentIntakeRoutes';
@@ -34,6 +35,7 @@ export interface RouteDeps {
   llm: LlmInfo;
   fleet: FleetSimulator;
   simulation: SimulationConfig;
+  detection: DetectionConfig;
   coordinatorOnly: RequestHandler;
   parentRateLimitPerMinute: number;
   transcription: TranscriptionProvider;
@@ -57,6 +59,7 @@ export function apiRoutes(deps: RouteDeps): express.Router {
   router.use(caseRoutes(deps.cases, deps.portfolios, deps));
   router.use(parentIntakeRoutes(deps));
   router.use(droneRoutes(deps));
+  router.use(droneFeedRoutes({ coordinatorOnly: deps.coordinatorOnly, detection: deps.detection }));
   router.use(transcriptionRoutes(deps));
   if (deps.volunteers) {
     router.use(

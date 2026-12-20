@@ -119,8 +119,8 @@ class TestDetectorSetting:
         det = json.loads((REPO_ROOT / "config" / "detection.json").read_text(encoding="utf-8"))
         return aws, det
 
-    def test_shipped_config_uses_the_local_detector(self):
-        assert load_config().detector == "local"
+    def test_shipped_config_uses_rekognition(self):
+        assert load_config().detector == "rekognition"
 
     def test_defaults_to_rekognition_when_absent(self):
         aws, det = self._raw()

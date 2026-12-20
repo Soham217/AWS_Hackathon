@@ -4,6 +4,7 @@ import { currentUsername, getAccessToken, signOut } from '../../lib/auth';
 import { SignIn } from './SignIn';
 import { OpenCases } from './OpenCases';
 import { FleetMapPanel } from './panels/FleetMapPanel';
+import { DroneFeedPanel } from './panels/DroneFeedPanel';
 import { MatchAlertsPanel } from './panels/MatchAlertsPanel';
 import { VolunteerPanel } from './panels/VolunteerPanel';
 import { ModelProviderBadge } from './ModelProviderBadge';
@@ -74,6 +75,7 @@ export function ConsolePage() {
             <OpenCases onUnauthorized={() => setSignedIn(false)} />
           </div>
           <aside className="min-w-0 space-y-7">
+            <DroneFeedPanel onUnauthorized={() => setSignedIn(false)} />
             <VolunteerPanel onUnauthorized={() => setSignedIn(false)} />
             <FleetMapPanel onUnauthorized={() => setSignedIn(false)} />
           </aside>

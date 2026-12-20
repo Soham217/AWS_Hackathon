@@ -18,31 +18,13 @@
     "sightingHistoryFrames": 30
   },
   "llm": {
-    "provider": "local",
+    "provider": "bedrock",
     "temperature": 0,
-    "local": {
-      "modelId": "HuggingFaceTB/SmolVLM-256M-Instruct"
-    },
-    "nvidia": {
-      "modelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "baseUrl": "https://integrate.api.nvidia.com/v1",
-      "timeoutSeconds": 60,
-      "maxRetries": 2,
-      "jsonMode": true,
-      "enableThinking": false
-    },
-    "openrouter": {
-      "modelId": "google/gemma-4-26b-a4b-it:free",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "timeoutSeconds": 120,
-      "maxRetries": 6,
-      "jsonMode": false
-    },
     "bedrock": {
       "modelId": "us.amazon.nova-2-lite-v1:0",
       "region": "us-east-1",
       "timeoutSeconds": 60,
-      "maxRetries": 2
+      "maxRetries": 1
     }
   },
   "bedrock": {

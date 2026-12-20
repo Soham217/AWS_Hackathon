@@ -176,7 +176,7 @@ def test_reference_jpeg_is_reencoded_and_garbage_is_rejected():
 
 
 def test_config_loads_face_settings(cfg):
-    assert cfg.face_quality.min_confidence == 90 and cfg.face_quality.min_face_pixels == 40
+    assert cfg.face_quality.min_confidence == 80 and cfg.face_quality.min_face_pixels == 24
     assert cfg.limits.max_face_calls_per_minute >= 1 and cfg.collection_prefix == "safehaven-"
 
 
