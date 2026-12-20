@@ -22,6 +22,7 @@ class NvidiaProvider:
     provider = "nvidia"
     key_name = "NVIDIA_API_KEY"
     key_hint = ".secrets/nvidia.env"
+    extra_body: dict[str, Any] = {}  # merged into every request body (subclasses)
 
     def __init__(self, settings: LlmSettings, api_key: Callable[[], str | None],
                  before_attempt: Callable[[], None] | None = None,
@@ -65,6 +66,7 @@ class NvidiaProvider:
             body["response_format"] = {"type": "json_object"}
         if s.enable_thinking is False:
             body["chat_template_kwargs"] = {"enable_thinking": False}
+        body.update(self.extra_body)
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "application/json"}
         started = time.monotonic()
@@ -135,3 +137,20 @@ def _parse_chat(raw: str, key: str, provider: str = "nvidia") -> tuple[str, str 
     else:
         text = ""
     return text, choice.get("finish_reason")
+
+
+class OpenAICompatibleProvider(NvidiaProvider):
+    """Any OpenAI-compatible chat/completions server (Ollama, llama.cpp, vLLM), selected with the
+    WORKER_LLM_BASE_URL environment variable. The API key is optional (WORKER_LLM_API_KEY)."""
+
+    provider = "custom"
+    key_name = "WORKER_LLM_API_KEY"
+    key_hint = "the environment"
+
+    def __init__(self, settings: LlmSettings, api_key: Callable[[], str | None],
+                 before_attempt: Callable[[], None] | None = None,
+                 sleep: Callable[[float], None] = time.sleep, reasoning_effort: str | None = None) -> None:
+        # Local servers usually need no key; the header is still sent, so pass a placeholder.
+        super().__init__(settings, lambda: api_key() or "local", before_attempt, sleep)
+        self.extra_body = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
+

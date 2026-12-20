@@ -154,3 +154,26 @@ class TestLocalJpegDetector:
     def test_undecodable_frame_raises_model_error(self):
         with pytest.raises(ModelError):
             LocalJpegDetector(object()).detect(b"not a jpeg")
+
+
+class TestWorkerLlmOverride:
+    def test_base_url_env_selects_the_openai_compatible_provider(self, cfg, monkeypatch):
+        from safehaven_worker.llm import create_llm_provider
+        monkeypatch.setenv("WORKER_LLM_BASE_URL", "http://localhost:11434/v1")
+        monkeypatch.setenv("WORKER_LLM_MODEL_ID", "gemma4:e4b")
+        monkeypatch.setenv("WORKER_LLM_REASONING_EFFORT", "none")
+        p = create_llm_provider(cfg.llm)
+        assert (p.provider, p.model_id) == ("custom", "gemma4:e4b")
+        assert p.extra_body == {"reasoning_effort": "none"}
+
+    def test_model_id_is_required(self, cfg, monkeypatch):
+        from safehaven_worker.llm import LlmConfigError, create_llm_provider
+        monkeypatch.setenv("WORKER_LLM_BASE_URL", "http://localhost:11434/v1")
+        monkeypatch.delenv("WORKER_LLM_MODEL_ID", raising=False)
+        with pytest.raises(LlmConfigError):
+            create_llm_provider(cfg.llm)
+
+    def test_unset_keeps_the_configured_provider(self, cfg, monkeypatch):
+        from safehaven_worker.llm import create_llm_provider
+        monkeypatch.delenv("WORKER_LLM_BASE_URL", raising=False)
+        assert create_llm_provider(cfg.llm).provider == cfg.llm.provider
