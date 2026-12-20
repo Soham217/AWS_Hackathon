@@ -1,6 +1,6 @@
 {
   "video": {
-    "path": "footage/demo.mp4"
+    "path": "footage/15803017_2160_3840_32fps.mp4"
   },
   "worker": {
     "personMinConfidence": 60,
