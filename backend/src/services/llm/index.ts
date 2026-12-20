@@ -30,6 +30,7 @@ export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: Legac
       modelId: process.env.LLM_MODEL_ID?.trim() || resolved.modelId,
       temperature: resolved.temperature,
       apiKey: () => process.env.LLM_API_KEY?.trim() || undefined,
+      reasoningEffort: process.env.LLM_REASONING_EFFORT?.trim() || undefined,
     });
   }
   if (resolved.provider === 'nvidia') {

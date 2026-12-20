@@ -15,6 +15,8 @@ export interface CustomProviderOptions {
   maxRetries?: number;
   maxTokensCap?: number;
   apiKey?: () => string | undefined;
+  /** Sent as `reasoning_effort` (for example "none" so a thinking model such as Gemma 4 on Ollama answers directly). */
+  reasoningEffort?: string;
   retry?: Pick<RetryOptions, 'sleep' | 'random' | 'baseDelayMs' | 'maxDelayMs'>;
 }
 
@@ -50,6 +52,7 @@ export function createCustomProvider(opts: CustomProviderOptions): LlmProvider {
       stream: false,
     };
     if (json) body.response_format = { type: 'json_object' };
+    if (opts.reasoningEffort) body.reasoning_effort = opts.reasoningEffort;
     const payload = JSON.stringify(body);
     const started = Date.now();
 
