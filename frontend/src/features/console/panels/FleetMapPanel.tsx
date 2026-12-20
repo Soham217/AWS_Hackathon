@@ -40,6 +40,7 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
   const [drones, setDrones] = useState<DroneStatus[]>([]);
   const [dispatches, setDispatches] = useState<DispatchInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   const onUnauthorizedRef = useRef(onUnauthorized);
   useEffect(() => { onUnauthorizedRef.current = onUnauthorized; }, [onUnauthorized]);
@@ -87,52 +88,63 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
     if (!container) return;
     let cancelled = false;
 
-    mapplsReady().then(() => {
-      if (cancelled || mapRef.current) return;
-      const { mappls } = window;
+    mapplsReady()
+      .then(() => {
+        if (cancelled || mapRef.current) return;
+        try {
+          const { mappls } = window;
 
-      const centerLat = (venue.bounds.south + venue.bounds.north) / 2;
-      const centerLng = (venue.bounds.west + venue.bounds.east) / 2;
+          const centerLat = (venue.bounds.south + venue.bounds.north) / 2;
+          const centerLng = (venue.bounds.west + venue.bounds.east) / 2;
 
-      const map = new mappls.Map(container, {
-        center: { lat: centerLat, lng: centerLng },
-        zoom: 17,
-        zoomControl: true,
-        scrollWheelZoom: true,
-        location: false,
-      });
-      mapRef.current = map;
-
-      // Draw zones and patrol loops once the map is ready
-      mappls.addListener(map, 'load', () => {
-        if (zonesDrawnRef.current) return;
-        zonesDrawnRef.current = true;
-
-        for (const z of venue.zones) {
-          // Zone polygon
-          new mappls.Polygon({
-            map,
-            paths: z.polygon.map((p) => ({ lat: p.lat, lng: p.lng })),
-            strokeColor: '#2563eb',
-            strokeOpacity: 0.8,
-            strokeWeight: 2,
-            fillColor: '#3b82f6',
-            fillOpacity: 0.08,
+          const map = new mappls.Map(container, {
+            center: { lat: centerLat, lng: centerLng },
+            zoom: 17,
+            zoomControl: true,
+            scrollWheelZoom: true,
+            location: false,
           });
+          mapRef.current = map;
 
-          // Patrol waypoint loop (dashed polyline)
-          const loopPath = [...z.waypoints, z.waypoints[0]].map((p) => ({ lat: p.lat, lng: p.lng }));
-          new mappls.Polyline({
-            map,
-            path: loopPath,
-            strokeColor: '#2563eb',
-            strokeOpacity: 0.5,
-            strokeWeight: 1,
-            strokeDasharray: '4 6',
+          // Draw zones and patrol loops once the map is ready
+          mappls.addListener(map, 'load', () => {
+            if (zonesDrawnRef.current) return;
+            zonesDrawnRef.current = true;
+
+            for (const z of venue.zones) {
+              // Zone polygon
+              new mappls.Polygon({
+                map,
+                paths: z.polygon.map((p) => ({ lat: p.lat, lng: p.lng })),
+                strokeColor: '#2563eb',
+                strokeOpacity: 0.8,
+                strokeWeight: 2,
+                fillColor: '#3b82f6',
+                fillOpacity: 0.08,
+              });
+
+              // Patrol waypoint loop (dashed polyline)
+              const loopPath = [...z.waypoints, z.waypoints[0]].map((p) => ({ lat: p.lat, lng: p.lng }));
+              new mappls.Polyline({
+                map,
+                path: loopPath,
+                strokeColor: '#2563eb',
+                strokeOpacity: 0.5,
+                strokeWeight: 1,
+                strokeDasharray: '4 6',
+              });
+            }
           });
+        } catch (err) {
+          // A broken map SDK must never take the whole console down.
+          mapRef.current = null;
+          container.innerHTML = '';
+          setMapError(err instanceof Error ? err.message : 'the map could not start');
         }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setMapError(err instanceof Error ? err.message : 'the map SDK did not load');
       });
-    });
 
     return () => {
       cancelled = true;
@@ -274,8 +286,15 @@ export function FleetMapPanel({ onUnauthorized }: { onUnauthorized: () => void }
 
       {/* Map */}
       {venue && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 shadow-sm">
           <div ref={containerRef} style={{ height: 440 }} className="w-full" aria-label="Drone fleet map" />
+          {mapError && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50/95 p-6 text-center">
+              <span className="text-2xl">🗺️</span>
+              <p className="text-sm font-medium text-slate-600">The map could not start</p>
+              <p className="max-w-sm text-xs text-slate-400">{mapError}. The rest of the console keeps working.</p>
+            </div>
+          )}
         </div>
       )}
 
