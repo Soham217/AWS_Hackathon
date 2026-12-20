@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef } from 'react';
-import { mapplsReady } from '../../lib/mapplsLoader';
+import { useEffect, useRef } from 'react';
+import { mapContainerId, mapplsReady, removeMap } from '../../lib/mapplsLoader';
 import type { LatLng } from './reportApi';
 
 interface Props {
@@ -8,81 +8,89 @@ interface Props {
   onPick: (p: LatLng) => void;
 }
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 /**
- * Mappls 3-D vector map centred on the zone.
- * Tapping / clicking moves the last-seen marker.
+ * Mappls vector map centred on the zone.
+ * Tapping the map or dragging the marker moves the last-seen point.
  */
 export function LastSeenMap({ center, point, onPick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<unknown>(null);
-  const markerRef = useRef<unknown>(null);
+  const mapRef = useRef<any>(null);
+  const markerRef = useRef<any>(null);
   const onPickRef = useRef(onPick);
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
+  // The latest props, so the map's load handler uses current values rather than the first render's.
+  const centerRef = useRef(center);
+  const pointRef = useRef(point);
+  useEffect(() => {
+    centerRef.current = center;
+    pointRef.current = point;
+  }, [center, point]);
 
-  // Initialise map once
+  // Initialise the map once
   useEffect(() => {
     let cancelled = false;
     const container = containerRef.current;
     if (!container) return;
 
-    mapplsReady().then(() => {
-      if (cancelled || mapRef.current) return;
-      const { mappls } = window;
+    mapplsReady()
+      .then(() => {
+        if (cancelled || mapRef.current) return;
+        const { mappls } = window;
+        const map = new mappls.Map(mapContainerId(container), {
+          center: { lat: centerRef.current.lat, lng: centerRef.current.lng },
+          zoom: 18,
+          zoomControl: true,
+          fullscreenControl: false,
+          scrollWheelZoom: false,
+          location: false,
+        });
+        mapRef.current = map;
 
-      const map = new mappls.Map(container, {
-        center: { lat: center.lat, lng: center.lng },
-        zoom: 18,
-        zoomControl: true,
-        fullscreenControl: false,
-        scrollWheelZoom: false,
-        location: false,
-      });
-      mapRef.current = map;
+        map.addListener('load', () => {
+          if (cancelled) return;
+          const marker = new mappls.Marker({
+            map,
+            position: { lat: pointRef.current.lat, lng: pointRef.current.lng },
+            draggable: true,
+            popupHtml: '<span style="font-size:12px">Last seen here</span>',
+          });
+          markerRef.current = marker;
 
-      // Add draggable marker
-      const marker = new mappls.Marker({
-        map,
-        position: { lat: point.lat, lng: point.lng },
-        draggable: true,
-        popupHtml: '<span style="font-size:12px">Last seen here</span>',
-      });
-      markerRef.current = marker;
+          // getPosition() returns plain { lat, lng } numbers.
+          marker.addListener('dragend', () => {
+            const pos = marker.getPosition();
+            onPickRef.current({ lat: pos.lat, lng: pos.lng });
+          });
 
-      // Update position on drag end
-      mappls.addListener(marker, 'dragend', () => {
-        const pos = marker.getPosition();
-        onPickRef.current({ lat: pos.lat(), lng: pos.lng() });
-      });
-
-      // Also allow clicking on the map to move the marker
-      mappls.addListener(map, 'click', (e: { latlng: { lat: number; lng: number } }) => {
-        const pos = { lat: e.latlng.lat, lng: e.latlng.lng };
-        marker.setPosition(pos);
-        onPickRef.current(pos);
-      });
-    });
+          // A map click carries the clicked point as e.lngLat.
+          map.addListener('click', (e: { lngLat?: { lat: number; lng: number } }) => {
+            if (!e?.lngLat) return;
+            const pos = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+            marker.setPosition(pos);
+            onPickRef.current(pos);
+          });
+        });
+      })
+      .catch((err) => console.error(err));
 
     return () => {
       cancelled = true;
-      // Mappls SDK does not expose a `.remove()` on the map instance in v3;
-      // clearing the container innerHTML is the safe teardown.
-      if (container) container.innerHTML = '';
+      removeMap(mapRef.current);
       mapRef.current = null;
       markerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fly map to new centre when zone changes
+  // Move the map when the zone changes
   useEffect(() => {
-    if (!mapRef.current) return;
-    (mapRef.current as { setCenter: (c: LatLng) => void }).setCenter({ lat: center.lat, lng: center.lng });
+    mapRef.current?.setCenter({ lat: center.lat, lng: center.lng });
   }, [center.lat, center.lng]);
 
-  // Move marker when point prop changes externally (e.g. "Use zone centre" button)
+  // Move the marker when the point changes from outside (for example "Use zone centre")
   useEffect(() => {
-    if (!markerRef.current) return;
-    (markerRef.current as { setPosition: (p: LatLng) => void }).setPosition({ lat: point.lat, lng: point.lng });
+    markerRef.current?.setPosition({ lat: point.lat, lng: point.lng });
   }, [point.lat, point.lng]);
 
   return (

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { mapplsReady } from '../../../lib/mapplsLoader';
+import { mapContainerId, mapplsReady, removeMap } from '../../../lib/mapplsLoader';
 import type { AlertLocation } from '../../../lib/types';
 
 /** Zoom that fits the error circle inside a ~240 px wide map. */
@@ -25,42 +25,48 @@ export function AlertLocationMap({ location, reason }: Props) {
     const container = containerRef.current;
     if (!container) return;
 
-    mapplsReady().then(() => {
-      if (cancelled || mapRef.current) return;
-      const { mappls } = window;
+    mapplsReady()
+      .then(() => {
+        if (cancelled || mapRef.current) return;
+        const { mappls } = window;
 
-      const map = new mappls.Map(container, {
-        center: { lat: location.lat, lng: location.lng },
-        zoom: zoomFor(location.errorRadiusMeters),
-        zoomControl: false,
-        scrollWheelZoom: false,
-        location: false,
-      });
-      mapRef.current = map;
+        const map = new mappls.Map(mapContainerId(container), {
+          center: { lat: location.lat, lng: location.lng },
+          zoom: zoomFor(location.errorRadiusMeters),
+          zoomControl: false,
+          scrollWheelZoom: false,
+          location: false,
+        });
+        mapRef.current = map;
 
-      // Red pin at estimated location
-      new mappls.Marker({
-        map,
-        position: { lat: location.lat, lng: location.lng },
-        popupHtml: `<span style="font-size:11px">Drone ${location.droneId}<br/>Alt ${Math.round(location.droneAltitudeMeters)} m</span>`,
-      });
+        // Overlays can only be added once the map style has loaded.
+        map.addListener('load', () => {
+          if (cancelled) return;
+          // Red pin at estimated location
+          new mappls.Marker({
+            map,
+            position: { lat: location.lat, lng: location.lng },
+            popupHtml: `<span style="font-size:11px">Drone ${location.droneId}<br/>Alt ${Math.round(location.droneAltitudeMeters)} m</span>`,
+          });
 
-      // Error-radius circle
-      new mappls.Circle({
-        map,
-        center: { lat: location.lat, lng: location.lng },
-        radius: location.errorRadiusMeters,
-        strokeColor: '#dc2626',
-        strokeOpacity: 0.8,
-        strokeWeight: 1.5,
-        fillColor: '#ef4444',
-        fillOpacity: 0.15,
-      });
-    });
+          // Error-radius circle
+          new mappls.Circle({
+            map,
+            center: { lat: location.lat, lng: location.lng },
+            radius: location.errorRadiusMeters,
+            strokeColor: '#dc2626',
+            strokeOpacity: 0.8,
+            strokeWeight: 1.5,
+            fillColor: '#ef4444',
+            fillOpacity: 0.15,
+          });
+        });
+      })
+      .catch((err) => console.error(err));
 
     return () => {
       cancelled = true;
-      if (container) container.innerHTML = '';
+      removeMap(mapRef.current);
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

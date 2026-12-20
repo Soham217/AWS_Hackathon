@@ -27,7 +27,10 @@ export function VoiceRecorder({ lang, onTranscript }: Props) {
   const cancelled = useRef({ aborted: false });
 
   useEffect(() => {
-    const flag = cancelled.current;
+    // A fresh flag per mount: React StrictMode mounts, unmounts and mounts again in development,
+    // and reusing the first mount's (aborted) flag would silently drop every recording.
+    const flag = { aborted: false };
+    cancelled.current = flag;
     return () => {
       flag.aborted = true;
       window.clearInterval(timer.current);

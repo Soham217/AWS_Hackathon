@@ -37,8 +37,7 @@ Frontend (terminal 2):
 
 ```powershell
 cd frontend
-npm install
-Copy-Item .env.example .env.local   # API URL and Cognito ids (non-secret)
+npm install   
 npm run dev            # http://localhost:5173/report and /console
 ```
 
