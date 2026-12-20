@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "SafeHaven Responder",
+    "slug": "safehaven-responder",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "safehaven",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F5F0",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0C1A14"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.safehaven.responder"
+    },
+    "android": {
+      "package": "com.safehaven.responder",
+      "adaptiveIcon": {
+        "backgroundColor": "#0C1A14",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SafeHaven shares your location with the coordinator only while you are responding to a missing-child mission."
+        }
+      ],
+      "expo-notifications"
+    ]
+  }
+}

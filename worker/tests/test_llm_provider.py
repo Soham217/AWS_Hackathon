@@ -33,9 +33,16 @@ def det(**edits):
 
 
 class TestSelection:
-    def test_shipped_config_selects_nvidia(self):
+    def test_shipped_config_selects_openrouter(self):
         s = resolve_llm_settings(SHIPPED)
-        assert s.provider == "nvidia" and s.model_id == SHIPPED["llm"]["nvidia"]["modelId"]
+        assert s.provider == "openrouter" and s.model_id == SHIPPED["llm"]["openrouter"]["modelId"]
+        p = create_llm_provider(s)
+        assert (p.provider, p.model_id) == ("openrouter", s.model_id)
+
+    def test_changing_only_the_provider_selects_nvidia(self):
+        s = resolve_llm_settings(det(**{"llm.provider": "nvidia"}))
+        assert (s.provider, s.model_id, s.base_url) == (
+            "nvidia", SHIPPED["llm"]["nvidia"]["modelId"], SHIPPED["llm"]["nvidia"]["baseUrl"])
         p = create_llm_provider(s)
         assert (p.provider, p.model_id) == ("nvidia", s.model_id)
 
@@ -51,7 +58,7 @@ class TestSelection:
 
     def test_selected_provider_without_its_block_fails_at_startup(self):
         with pytest.raises(ConfigError, match="llm.nvidia block is missing"):
-            parse_config(AWS, det(**{"llm.nvidia": ...}), config_dir().parent)
+            parse_config(AWS, det(**{"llm.provider": "nvidia", "llm.nvidia": ...}), config_dir().parent)
 
     def test_old_config_without_llm_means_bedrock(self):
         s = resolve_llm_settings(det(llm=...))
@@ -73,7 +80,7 @@ class TestSelection:
 
     def test_unknown_keys_in_a_block_are_rejected(self):
         with pytest.raises(LlmConfigError, match="unknown key"):
-            resolve_llm_settings(det(**{"llm.nvidia.modelid": "x"}))
+            resolve_llm_settings(det(**{"llm.provider": "nvidia", "llm.nvidia.modelid": "x"}))
 
 
 class TestApiKey:

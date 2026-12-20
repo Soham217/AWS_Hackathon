@@ -17,6 +17,8 @@ export interface PhotoService {
   createUploadUrls(caseId: string, photos: { contentType: PhotoType; size: number }[]): Promise<UploadSlot[]>;
   /** Checks each uploaded object (size, declared type and magic bytes). Deletes and rejects bad ones. Returns the verified keys. */
   verify(caseId: string, keys: string[]): Promise<string[]>;
+  /** Direct server-side upload: receives raw bytes, writes to S3, verifies and returns the key. */
+  uploadDirect(caseId: string, index: number, bytes: Buffer, contentType: PhotoType): Promise<string>;
 }
 
 export function referenceKey(caseId: string, n: number): string {
@@ -61,6 +63,16 @@ export function createPhotoService(client: s3.S3Client, aws: AwsConfig, detectio
         }
       }
       return keys;
+    },
+
+    async uploadDirect(caseId, index, bytes, contentType) {
+      if (bytes.length > MAX_PHOTO_BYTES) throw new AppError(422, 'invalid_photo', 'Photo is larger than 5 MB');
+      const sniffed = sniffImageType(bytes);
+      if (!sniffed) throw new AppError(422, 'invalid_photo', 'File is not a JPEG, PNG or WebP image');
+      if (sniffed !== contentType) throw new AppError(422, 'invalid_photo', 'File content does not match declared type');
+      const key = referenceKey(caseId, index);
+      await client.send(new s3.PutObjectCommand({ Bucket, Key: key, Body: bytes, ContentType: contentType, ContentLength: bytes.length }));
+      return key;
     },
   };
 }

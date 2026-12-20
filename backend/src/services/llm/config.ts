@@ -33,13 +33,24 @@ export const bedrockBlockSchema = z
   })
   .strict();
 
+/** `llm.openrouter`: an OpenAI-compatible chat/completions endpoint (OpenRouter). */
+export const openrouterBlockSchema = z
+  .object({
+    ...common,
+    baseUrl: z.string().url().default('https://openrouter.ai/api/v1'),
+    /** Ask for `response_format: json_object` on structured calls. Off by default: not every free model supports it. */
+    jsonMode: z.boolean().default(false),
+  })
+  .strict();
+
 export const llmSchema = z
   .object({
-    provider: z.enum(['nvidia', 'bedrock']),
+    provider: z.enum(['nvidia', 'bedrock', 'openrouter']),
     /** Defaults to the deprecated `bedrock.temperature`, then 0. */
     temperature: z.number().min(0).max(1).optional(),
     nvidia: nvidiaBlockSchema.optional(),
     bedrock: bedrockBlockSchema.optional(),
+    openrouter: openrouterBlockSchema.optional(),
   })
   .strict();
 
@@ -54,6 +65,7 @@ export interface ResolvedLlmConfig {
   temperature: number;
   nvidia?: zod.infer<typeof nvidiaBlockSchema>;
   bedrock?: { modelId: string; region: string; timeoutSeconds: number; maxRetries: number };
+  openrouter?: zod.infer<typeof openrouterBlockSchema>;
   /** Model id of the selected provider. */
   modelId: string;
 }
@@ -94,6 +106,17 @@ export function resolveLlmConfig(input: { llm?: LlmSection; bedrock?: LegacyBedr
   if (llm.provider === 'nvidia') {
     if (!llm.nvidia) throw new Error('llm.provider is "nvidia" but the llm.nvidia block is missing');
     return { provider: 'nvidia', temperature, nvidia: llm.nvidia, bedrock, modelId: llm.nvidia.modelId };
+  }
+  if (llm.provider === 'openrouter') {
+    if (!llm.openrouter) throw new Error('llm.provider is "openrouter" but the llm.openrouter block is missing');
+    return {
+      provider: 'openrouter',
+      temperature,
+      nvidia: llm.nvidia,
+      bedrock,
+      openrouter: llm.openrouter,
+      modelId: llm.openrouter.modelId,
+    };
   }
   if (!bedrock) throw new Error('llm.provider is "bedrock" but there is no llm.bedrock.modelId (or deprecated bedrock.modelId)');
   return { provider: 'bedrock', temperature, nvidia: llm.nvidia, bedrock, modelId: bedrock.modelId };

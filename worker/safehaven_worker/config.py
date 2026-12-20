@@ -71,6 +71,13 @@ def _str(obj: dict[str, Any], dotted: str, file: str, allow_empty: bool = False)
     return v
 
 
+def _bool(obj: dict[str, Any], dotted: str, file: str) -> bool:
+    v = _get(obj, dotted, file)
+    if not isinstance(v, bool):
+        raise ConfigError(f"Invalid {file}: '{dotted}' must be true or false")
+    return v
+
+
 
 def _model_calls_cap(det: dict[str, Any], file: str) -> int:
     """``worker.maxModelCallsPerMinute`` (preferred) or the deprecated ``worker.maxBedrockCallsPerMinute``."""
@@ -118,6 +125,21 @@ class FaceQualityConfig:
 
 
 @dataclass(frozen=True)
+class EdgeConfig:
+    """Edge-side settings (local detection and the spool shared with the cloud worker)."""
+    model_path: str  # YOLO ONNX file; may be empty until the team supplies it, edge mode refuses to start then
+    model_format: str  # "yolov8" or "yolov5" (output layout)
+    input_size: int  # square model input, pixels
+    confidence: float  # minimum person score (0 to 1)
+    nms_iou: float  # NMS overlap threshold (0 to 1)
+    normalized_boxes: bool  # the ONNX output is 0..1 instead of input pixels
+    spool_dir: str  # where the edge writes crops; relative paths resolve from the repository root
+    spool_max_messages: int  # the spool drops the oldest message beyond this
+    poll_seconds: float  # cloud side: how often to look for messages / open Cases
+    batch_size: int  # cloud side: messages taken per step
+
+
+@dataclass(frozen=True)
 class WorkerConfig:
     region: str
     bucket: str
@@ -131,6 +153,7 @@ class WorkerConfig:
     limits: WorkerLimits
     repo_root: Path
     face_quality: FaceQualityConfig
+    edge: EdgeConfig
     collection_prefix: str = "safehaven-"  # per-Case Rekognition collection: <prefix><caseId>
 
     def resolve_video_path(self) -> Path:
@@ -145,6 +168,23 @@ class WorkerConfig:
         if not p.is_file():
             raise ConfigError(f"Video file not found: {p}")
         return p
+
+    def resolve_edge_model_path(self) -> Path:
+        if not self.edge.model_path.strip():
+            raise ConfigError(
+                "config/detection.json 'edge.modelPath' is empty. Set it to the YOLO ONNX model "
+                "(relative paths are resolved from the repository root)."
+            )
+        p = Path(self.edge.model_path)
+        if not p.is_absolute():
+            p = self.repo_root / p
+        if not p.is_file():
+            raise ConfigError(f"YOLO model file not found: {p}")
+        return p
+
+    def resolve_spool_dir(self) -> Path:
+        p = Path(self.edge.spool_dir)
+        return p if p.is_absolute() else self.repo_root / p
 
 
 def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> WorkerConfig:
@@ -191,6 +231,20 @@ def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> W
         min_confidence=_num(det, "faceQuality.minConfidence", d, 0, 100),
         crop_padding_fraction=_num(det, "faceQuality.cropPaddingFraction", d, 0, 1),
     )
+    edge = EdgeConfig(
+        model_path=_str(det, "edge.modelPath", d, allow_empty=True),
+        model_format=_str(det, "edge.modelFormat", d),
+        input_size=int(_num(det, "edge.inputSize", d, 32, integer=True)),
+        confidence=_num(det, "edge.confidence", d, 0, 1),
+        nms_iou=_num(det, "edge.nmsIou", d, 0, 1),
+        normalized_boxes=_bool(det, "edge.normalizedBoxes", d),
+        spool_dir=_str(det, "edge.spoolDir", d),
+        spool_max_messages=int(_num(det, "edge.spoolMaxMessages", d, 1, integer=True)),
+        poll_seconds=_num(det, "edge.pollSeconds", d, positive=True),
+        batch_size=int(_num(det, "edge.batchSize", d, 1, integer=True)),
+    )
+    if edge.model_format not in ("yolov8", "yolov5"):
+        raise ConfigError(f"Invalid {d}: 'edge.modelFormat' must be yolov8 or yolov5")
     return WorkerConfig(
         region=_str(aws, "region", a),
         bucket=_str(aws, "bucket", a),
@@ -204,6 +258,7 @@ def parse_config(aws: dict[str, Any], det: dict[str, Any], repo_root: Path) -> W
         limits=limits,
         repo_root=repo_root,
         face_quality=face_quality,
+        edge=edge,
         collection_prefix=_str(aws, "rekognitionCollectionPrefix", a),
     )
 

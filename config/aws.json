@@ -1,16 +1,15 @@
 {
     "region":  "us-east-1",
-    "accountId":  "397759109580",
-    "bucket":  "safehaven-data-397759109580",
-    "bucketArn":  "arn:aws:s3:::safehaven-data-397759109580",
-    "kmsAlias":  "alias/safehaven",
-    "kmsKeyArn":  "arn:aws:kms:us-east-1:397759109580:key/dd321b2e-aa10-47bf-92d3-5ee677c49628",
+    "accountId":  "575172595647",
+    "bucket":  "safehaven-data-575172595647",
+    "bucketArn":  "arn:aws:s3:::safehaven-data-575172595647",
     "tables":  {
                    "cases":  "safehaven-cases",
                    "drones":  "safehaven-drones",
                    "sightings":  "safehaven-sightings",
                    "matchAlerts":  "safehaven-match-alerts",
-                   "auditLog":  "safehaven-audit-log"
+                   "auditLog":  "safehaven-audit-log",
+                   "volunteers":  "safehaven-volunteers"
                },
     "ttlAttribute":  "expiresAt",
     "snsTopicArn":  "arn:aws:sns:us-east-1:397759109580:safehaven-alerts",

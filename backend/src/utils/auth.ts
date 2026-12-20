@@ -1,5 +1,6 @@
 import jwt = require('aws-jwt-verify');
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { VolunteerService } from '../services/volunteerService';
 import type { AwsConfig } from './config';
 import { AppError } from './errors';
 
@@ -20,5 +21,20 @@ export function requireCoordinator(cognito: AwsConfig['cognito']): RequestHandle
     } catch {
       next(new AppError(401, 'unauthorized', 'Invalid or expired token'));
     }
+  };
+}
+
+/**
+ * Volunteer app authentication: a bearer token issued by POST /volunteers/session. Only its SHA-256 is
+ * stored (as the DynamoDB key), so the token cannot be recovered from the table.
+ */
+export function requireVolunteer(volunteers: VolunteerService): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const match = /^Bearer (\S+)$/.exec(req.header('authorization') ?? '');
+    if (!match) return next(new AppError(401, 'unauthorized', 'Volunteer sign-in required'));
+    const profile = await volunteers.authenticate(match[1]);
+    if (!profile) return next(new AppError(401, 'unauthorized', 'Invalid or expired volunteer token'));
+    res.locals.volunteer = profile;
+    next();
   };
 }

@@ -1,0 +1,6 @@
+# Optional dependencies for the local vision-language provider (llm.provider "local").
+# Not installed by the cloud image: it runs on a development machine or the drone companion computer.
+# Pinned to what was verified on this machine (CPU wheels).
+torch==2.16.0
+transformers==5.27.1
+pillow==13.0.0

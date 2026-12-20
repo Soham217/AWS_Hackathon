@@ -9,6 +9,7 @@ import type { LlmInfo } from '../services/llm';
 import type { PhotoService } from '../services/photoService';
 import type { PortfolioExtractor } from '../services/portfolioService';
 import type { TranscriptionProvider } from '../services/transcriptionProvider';
+import type { VolunteerService } from '../services/volunteerService';
 import type { SimulationConfig } from '../utils/config';
 import type { Zone } from '../utils/zones';
 import { alertRoutes } from './alertRoutes';
@@ -19,6 +20,7 @@ import { decisionRoutes } from './decisionRoutes';
 import { healthRoutes } from './healthRoutes';
 import { parentIntakeRoutes } from './parentIntakeRoutes';
 import { transcriptionRoutes } from './transcriptionRoutes';
+import { volunteerRoutes } from './volunteerRoutes';
 
 export interface RouteDeps {
   cases: CaseService;
@@ -39,6 +41,10 @@ export interface RouteDeps {
   transcriptionProviderName?: string;
   /** Ticket 12: stricter limit on creating and starting voice transcriptions (per IP). */
   transcriptionRateLimitPerMinute: number;
+  /** Volunteer response team (only when config/aws.json tables.volunteers is set). */
+  volunteers?: VolunteerService;
+  volunteerAccessCode?: string;
+  volunteerRateLimitPerMinute?: number;
 }
 
 /** Mounted at /api. Later tickets add one router file per feature and register it here. */
@@ -52,5 +58,17 @@ export function apiRoutes(deps: RouteDeps): express.Router {
   router.use(parentIntakeRoutes(deps));
   router.use(droneRoutes(deps));
   router.use(transcriptionRoutes(deps));
+  if (deps.volunteers) {
+    router.use(
+      volunteerRoutes(deps.volunteers, {
+        coordinatorOnly: deps.coordinatorOnly,
+        audit: deps.audit,
+        zones: deps.zones,
+        venueName: deps.simulation.venue.name,
+        accessCode: deps.volunteerAccessCode ?? 'safehaven-demo',
+        rateLimitPerMinute: deps.volunteerRateLimitPerMinute ?? 20,
+      }),
+    );
+  }
   return router;
 }

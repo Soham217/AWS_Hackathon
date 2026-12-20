@@ -17,6 +17,8 @@ const awsSchema = z.object({
     sightings: z.string().min(1),
     matchAlerts: z.string().min(1),
     auditLog: z.string().min(1),
+    /** Volunteer responders and their missions (single table, pk/sk). */
+    volunteers: z.string().min(1).optional(),
   }),
   ttlAttribute: z.string().min(1),
   snsTopicArn: z.string().min(1),

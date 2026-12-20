@@ -2,7 +2,7 @@
 
 JSON files read at startup by the backend (and later the worker). Invalid or missing keys stop the process with a clear message. Values below are defaults and are tunable without code changes (ADR 0003).
 
-- `aws.json`: resources created by ticket 01, plus `cognito.userPoolId` / `cognito.clientId` written by `scripts/setup-cognito.ps1`. Non-secret.
+- `aws.json`: resources created by ticket 01, plus `cognito.userPoolId` / `cognito.clientId` written by `scripts/setup-cognito.ps1`. Non-secret. `tables.volunteers` (optional) is the `pk`/`sk` table behind the volunteer response app (`volunteer-app/`); without it the volunteer routes are not mounted.
 - `detection.json`: detection and matching settings (below).
 - `zones.json`: Patrol Zones as the Parent sees them (ticket 04): `id`, `label.en`, `label.hi`, `center`, `bounds`. Served by `GET /api/zones` and used by `scripts/make-zone-qr.mjs`. The ids must match the zone ids in `simulation.json`. All backend access goes through the single `loadZones()` in `backend/src/utils/zones.ts`, so moving this data into `simulation.json` later is a one-function change.
 - `simulation.json`: added by ticket 05 (zones, waypoints, speed, orbit radius, camera).
@@ -76,6 +76,24 @@ Read by the Python worker (`worker/`); the backend ignores them.
 | `worker.maxFaceCallsPerMinute` | Separate hard cap for the face signal's Rekognition calls (`DetectFaces`, `SearchFacesByImage`, collection create, `IndexFaces`, `ListFaces`). Same behaviour as the other caps. The worst-case Rekognition total is `maxRekognitionCallsPerMinute` + this. |
 | `worker.sightingHistoryFrames` | Scored frames kept on a Sighting item (at least `window.size`). |
 
+## detection.json: edge keys (split pipeline)
+
+Read by the Python worker (`worker/`); the backend ignores them. Edge mode makes no AWS call; the cloud
+mode uses the same AWS resources as the monolith.
+
+| Key | Meaning |
+| --- | --- |
+| `edge.modelPath` | YOLO ONNX model run on the edge (COCO person class 0). Empty until the team supplies it; edge mode refuses to start while it is empty. Relative paths resolve from the repository root. Nothing is downloaded. |
+| `edge.modelFormat` | Output layout of the ONNX file: `yolov8` (attributes first) or `yolov5` (anchors first, with objectness). |
+| `edge.inputSize` | Square model input in pixels (default 640). Frames are letterboxed to it and boxes mapped back. |
+| `edge.confidence` | Minimum person score (0 to 1) kept by the edge detector. |
+| `edge.nmsIou` | Overlap threshold (0 to 1) of the edge detector's non-maximum suppression. |
+| `edge.normalizedBoxes` | `true` when the ONNX output coordinates are 0..1 instead of input pixels (some exports normalise; Ultralytics ones usually use pixels). |
+| `edge.spoolDir` | Directory of the crop spool between edge and cloud (relative paths resolve from the repository root). |
+| `edge.spoolMaxMessages` | The spool drops its oldest message beyond this count. |
+| `edge.pollSeconds` | Cloud side: idle wait between spool checks. |
+| `edge.batchSize` | Cloud side: messages taken per step. |
+
 ## Audit and link lifetimes (ticket 11)
 
 | Key | Meaning |
@@ -100,12 +118,16 @@ Every setting that limits spend, where it is read, and the test that shows it is
 
 ## Model provider (`llm`, ADR 0004)
 
-The vision and language model sits behind an adapter (`backend/README.md`, "Model provider adapter"). Amazon Bedrock invoke is blocked on the account, so the build runs on an NVIDIA-hosted model. Switching back is one line: set `llm.provider` to `"bedrock"`.
+The vision and language model sits behind an adapter (`backend/README.md`, "Model provider adapter"). Amazon Bedrock invoke is blocked on the account, so the build runs on a hosted model: OpenRouter by default (free vision model), with the NVIDIA-hosted API as the other OpenAI-compatible option. Switching is one line: set `llm.provider` to `"openrouter"`, `"nvidia"` or `"bedrock"`.
 
 | Key | Meaning |
 | --- | --- |
-| `llm.provider` | `nvidia` (now) or `bedrock`. Any other value stops startup. |
+| `llm.provider` | `openrouter` (now), `nvidia` or `bedrock`. Any other value stops startup. |
 | `llm.temperature` | Sampling temperature, default 0 (alias: `bedrock.temperature`). |
+| `llm.openrouter.modelId` | OpenRouter model id. Shipped: `google/gemma-4-26b-a4b-it:free` (free vision model; free models are rate limited, the retries ride it out). |
+| `llm.openrouter.baseUrl` | OpenAI-compatible base URL. Default `https://openrouter.ai/api/v1`. |
+| `llm.openrouter.timeoutSeconds`, `llm.openrouter.maxRetries` | Per-attempt timeout (120) and retries on 429, 5xx, timeouts (3, with backoff). |
+| `llm.openrouter.jsonMode` | Send `response_format: json_object` on structured calls (default false: not every free model supports it; the JSON is extracted from the text anyway). |
 | `llm.nvidia.modelId` | NVIDIA model id. Default `nvidia/nemotron-3.5-super-vl-120b-a12b`. |
 | `llm.nvidia.baseUrl` | OpenAI-compatible base URL. Default `https://integrate.api.nvidia.com/v1`. |
 | `llm.nvidia.timeoutSeconds`, `llm.nvidia.maxRetries` | Per-attempt timeout (60) and retries on 429, 5xx, timeouts (2, with backoff). |
@@ -116,9 +138,9 @@ The vision and language model sits behind an adapter (`backend/README.md`, "Mode
 | `llm.bedrock.region` | `us-east-1`. |
 | `llm.bedrock.timeoutSeconds`, `llm.bedrock.maxRetries` | As for nvidia. |
 
-**API key.** `NVIDIA_API_KEY` from the environment. Local development only: the gitignored `.secrets/nvidia.env` (`NVIDIA_API_KEY=...`) when the variable is unset; never read in the deployed container. The key is never logged, written to config or sent anywhere but the provider.
+**API keys.** `OPENROUTER_API_KEY` (or `NVIDIA_API_KEY`) from the environment. Local development only: the gitignored `.secrets/.env` for OpenRouter and `.secrets/nvidia.env` for NVIDIA when the variable is unset; never read in the deployed container. The keys are never logged, written to config or sent anywhere but the provider.
 
-**Privacy.** On the NVIDIA provider, Portfolio text and Candidate crops (people seen in the footage, possibly bystanders and children) are sent to NVIDIA's cloud instead of staying in the project's AWS account. The Parent's email, photo keys and reference photos are never sent. We have not reviewed NVIDIA's retention or training terms for this API. Use it for development and the demo with synthetic or consenting subjects. See ADR 0004 and `WRITEUP.md`.
+**Privacy.** On the hosted providers, Portfolio text and Candidate crops (people seen in the footage, possibly bystanders and children) are sent to the provider's cloud instead of staying in the project's AWS account. The Parent's email, photo keys and reference photos are never sent. We have not reviewed the providers' retention or training terms for their APIs. Use them for development and the demo with synthetic or consenting subjects. See ADR 0004 and `WRITEUP.md`.
 
 ### NVIDIA model comparison (real calls, 2026-12-19)
 

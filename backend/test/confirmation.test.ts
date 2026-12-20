@@ -125,6 +125,16 @@ async function cleanupCase(caseId: string) {
     const rows = await docs.send(new ddb.QueryCommand({ TableName: table, KeyConditionExpression: 'caseId = :c', ExpressionAttributeValues: { ':c': caseId } }));
     for (const r of rows.Items ?? []) await docs.send(new ddb.DeleteCommand({ TableName: table, Key: { caseId, [sk]: r[sk] } }));
   }
+  // Volunteer missions dispatched for this Case (and their copied match frame).
+  if (config.aws.tables.volunteers) {
+    const rows = await docs.send(
+      new ddb.ScanCommand({ TableName: config.aws.tables.volunteers, FilterExpression: 'caseId = :c', ExpressionAttributeValues: { ':c': caseId } }),
+    );
+    for (const r of rows.Items ?? []) {
+      if (typeof r.frameKey === 'string') await clients.s3.send(new s3.DeleteObjectCommand({ Bucket: bucket, Key: r.frameKey }));
+      await docs.send(new ddb.DeleteCommand({ TableName: config.aws.tables.volunteers, Key: { pk: r.pk, sk: r.sk } }));
+    }
+  }
   await docs.send(new ddb.DeleteCommand({ TableName: config.aws.tables.cases, Key: { caseId } }));
 }
 
@@ -336,6 +346,11 @@ describe('Confirmation through the API (real AWS)', () => {
     }
     // Confirmed frame kept 24h, everything else gone.
     expect(outcome.confirmedFrame).toEqual({ status: 'kept', linkExpiresInSeconds: linkSeconds(config.detection) });
+    // The volunteer response team got the mission, with the frame copied out of the Case prefix.
+    expect(outcome.volunteer).toMatchObject({ status: 'dispatched' });
+    const mission = (await docs.send(new ddb.GetCommand({ TableName: config.aws.tables.volunteers!, Key: { pk: 'MISSION', sk: (outcome.volunteer as { missionId: string }).missionId }, ConsistentRead: true }))).Item!;
+    expect(mission).toMatchObject({ caseId, alertId, status: 'dispatched', matchScore: 84 });
+    expect(await listKeys(`volunteer/${mission.missionId}/`)).toEqual([mission.frameKey]);
     expect(await listKeys(`confirmed/${caseId}/`)).toEqual([confirmedFrameKey(caseId)]);
     expect(outcome.deletion).toMatchObject({ ok: true, s3: { status: 'ok', deletedObjects: 4 }, collection: { deleted: true }, sightings: { deletedRows: 3 }, matchAlerts: { deletedRows: 1 }, tombstone: { status: 'ok' } });
     expect(await listKeys(`cases/${caseId}/`)).toEqual([]);

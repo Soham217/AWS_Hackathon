@@ -2,7 +2,9 @@
 
 Python video worker. It plays a pre-recorded video in a loop and, while at least one Case is open, finds people in sampled frames, follows them as Sightings, scores each Candidate against the Portfolio and raises Match Alerts (description signal plus, when the Case has a reference photo, the face signal).
 
-It talks to DynamoDB, S3 and Rekognition directly with boto3, and to the model provider through the adapter in `safehaven_worker/llm/` (config `llm.provider`: NVIDIA-hosted now, Amazon Bedrock later; contract in `backend/README.md`, "Model provider adapter", ADR 0004). There is no internal HTTP API and no shared secret. The backend only reads the results (`GET /api/alerts`).
+It can run as one process or split in two: `python -m safehaven_worker edge` runs on the drone and sends only human crops, `python -m safehaven_worker cloud` scores them against open Cases (see "Edge/cloud split").
+
+It talks to DynamoDB, S3 and Rekognition directly with boto3, and to the model provider through the adapter in `safehaven_worker/llm/` (config `llm.provider`: OpenRouter or NVIDIA-hosted now, Amazon Bedrock later; contract in `backend/README.md`, "Model provider adapter", ADR 0004). There is no internal HTTP API and no shared secret. The backend only reads the results (`GET /api/alerts`).
 
 ## Setup (Windows PowerShell)
 
@@ -23,7 +25,15 @@ $env:AWS_PROFILE = 'safehaven'
 .\.venv\Scripts\python.exe -m safehaven_worker
 ```
 
-Exit code 2 and a logged reason if the config is invalid, `video.path` is empty or the file cannot be opened. Ctrl+C or SIGTERM stops it cleanly and logs the real API call counts. Logs are JSON lines on stdout. Image bytes, emails and description text are never logged.
+Split mode (two terminals; the edge needs `edge.modelPath` set to a YOLO ONNX file and makes no AWS call,
+the cloud needs the same AWS access as the monolith):
+
+```powershell
+.\.venv\Scripts\python.exe -m safehaven_worker edge    # drone side: detects people, writes crops to edge.spoolDir
+.\.venv\Scripts\python.exe -m safehaven_worker cloud   # cloud side: scores the crops against open Cases
+```
+
+Exit code 2 and a logged reason if the config is invalid, `video.path` is empty or the file cannot be opened (edge mode also exits 2 when `edge.modelPath` is empty or missing). Ctrl+C or SIGTERM stops it cleanly and logs the real API call counts. Logs are JSON lines on stdout. Image bytes, emails and description text are never logged.
 
 ## Tests
 
@@ -45,6 +55,32 @@ $env:AWS_PROFILE = 'safehaven'
 - **Per analysed frame**: JPEG-encode, upload to every open Case's prefix, one Rekognition `DetectLabels` call (shared by all Cases), IoU tracker, then for each Person box (not smaller than `worker.minCropPixels`) and each open Case: crop, upload, one model call (`DescriptionScorer`, image plus Portfolio JSON), the face signal (see below), match decision, Sighting write, and a Match Alert plus annotated frame when the window rule holds.
 - **Wrap**: when the video wraps, tracks are reset because the scene jumps.
 - **After an alert**: the Sighting is not scored again (cost). A Sighting listed in the Case's `dismissedSightings` is never scored or alerted again.
+
+## Edge/cloud split (edge sends only humans)
+
+`python -m safehaven_worker edge` is the drone side and `python -m safehaven_worker cloud` is the
+matching side. They talk through the file spool `edge.spoolDir` (`spool.py`), a bounded FIFO of
+`<capturedMs>-<sightingId>-<random>.json` plus the same stem as `.jpg`.
+
+- **Edge** (`edge.py`): samples the looping video exactly like the monolith, runs `LocalPersonDetector`
+  (a YOLO ONNX model through OpenCV DNN, no AWS call), tracks people with the same IoU tracker and writes
+  one padded person crop per track. The message carries the Sighting id, capture time, video time, loop
+  index, box and frame size. It carries no Case id: the drone does not know which child is missing, and
+  the full frame is never written. The spool drops the oldest message when full, so a live feed never
+  blocks on a slow consumer.
+- **Cloud** (`cloud.py`): takes messages in capture order. For every open Case it uploads the crop to
+  `cases/<caseId>/crops/<ts>-<sightingId>.jpg`, then runs the same `CandidateScorer` as the monolith
+  (model description signal, face signal, match decision, window rule), writes Sightings and raises
+  Match Alerts. With no open Case the messages are acknowledged and dropped, like the monolith analysing
+  nothing while idle.
+- **Privacy**: crowd frames never leave the drone; only crops of people the local detector found do.
+- **Consequences**: the cloud side never has the full frame. A Match Alert's annotated image is the crop
+  with a label (`imaging.annotate_label`) and the Sighting's `frameKey` points at the crop. Location
+  estimation still works because the message carries the box and the frame size.
+- **Model**: the team supplies a YOLOv8 or YOLOv5 ONNX file (COCO person class 0) at `edge.modelPath`.
+  Nothing is downloaded at runtime. Edge mode refuses to start while it is empty. Set
+  `edge.normalizedBoxes` when the export outputs 0..1 coordinates instead of input pixels.
+- One writer (the drone) and one reader (the cloud worker) per spool directory are assumed.
 
 ## Cost caps and errors
 

@@ -1,5 +1,5 @@
 import { logger } from '../../utils/logger';
-import { loadNvidiaApiKey } from './apiKey';
+import { loadNvidiaApiKey, loadOpenRouterApiKey } from './apiKey';
 import { createBedrockProvider } from './bedrockProvider';
 import { resolveLlmConfig } from './config';
 import type { LegacyBedrock, LlmSection } from './config';
@@ -11,7 +11,7 @@ import type { LlmProvider } from './types';
 export * from './types';
 export { extractJson, structuredSystemPrompt, structuredMessages, textMessages } from './normalise';
 export { sanitise } from './sanitise';
-export { loadNvidiaApiKey } from './apiKey';
+export { loadNvidiaApiKey, loadOpenRouterApiKey } from './apiKey';
 export { resolveLlmConfig } from './config';
 export { createCustomProvider } from './customProvider';
 export { createNvidiaProvider } from './nvidiaProvider';
@@ -38,6 +38,20 @@ export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: Legac
       logger.warn('NVIDIA_API_KEY is not available: model calls will fail until it is set', { provider: 'nvidia' });
     }
     return createNvidiaProvider({ config: resolved.nvidia, temperature: resolved.temperature, apiKey: () => loadNvidiaApiKey() });
+  }
+  if (resolved.provider === 'openrouter') {
+    if (!resolved.openrouter) throw new LlmConfigError('llm.openrouter is missing');
+    if (!loadOpenRouterApiKey()) {
+      logger.warn('OPENROUTER_API_KEY is not available: model calls will fail until it is set', { provider: 'openrouter' });
+    }
+    return createNvidiaProvider({
+      config: resolved.openrouter,
+      temperature: resolved.temperature,
+      apiKey: () => loadOpenRouterApiKey(),
+      providerName: 'openrouter',
+      keyName: 'OPENROUTER_API_KEY',
+      keyHint: '.secrets/.env',
+    });
   }
   if (!resolved.bedrock) throw new LlmConfigError('llm.bedrock is missing');
   return createBedrockProvider({ config: resolved.bedrock, temperature: resolved.temperature });

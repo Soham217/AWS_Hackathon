@@ -13,21 +13,22 @@ from typing import Any
 
 from .types import LlmConfigError
 
-PROVIDERS = ("nvidia", "bedrock")
+PROVIDERS = ("nvidia", "bedrock", "openrouter", "local")
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_BEDROCK_REGION = "us-east-1"
 
 
 @dataclass(frozen=True)
 class LlmSettings:
-    provider: str  # "nvidia" or "bedrock"
+    provider: str  # "nvidia", "bedrock" or "openrouter"
     model_id: str
     temperature: float
     timeout_seconds: float
     max_retries: int
     region: str = DEFAULT_BEDROCK_REGION  # bedrock
-    base_url: str = DEFAULT_NVIDIA_BASE_URL  # nvidia
-    json_mode: bool = True  # nvidia: ask for response_format json_object on structured calls
+    base_url: str = DEFAULT_NVIDIA_BASE_URL  # nvidia, openrouter
+    json_mode: bool = True  # nvidia, openrouter: ask for response_format json_object on structured calls
     enable_thinking: bool | None = None  # nvidia: False sends chat_template_kwargs.enable_thinking=false
     min_output_tokens: int | None = None  # nvidia: floor for max_tokens
 
@@ -97,7 +98,7 @@ def resolve_llm_settings(det: dict[str, Any]) -> LlmSettings:
             raise LlmConfigError('config needs an "llm" section (or the deprecated "bedrock" section)')
         return LlmSettings("bedrock", str(legacy_model), float(legacy_temp or 0), 60.0, 2)
 
-    _check_keys(llm, {"provider", "temperature", "nvidia", "bedrock"}, "llm")
+    _check_keys(llm, {"provider", "temperature", "nvidia", "bedrock", "openrouter", "local"}, "llm")
     provider = llm.get("provider")
     if provider not in PROVIDERS:
         raise LlmConfigError(f"llm.provider must be one of {', '.join(PROVIDERS)}; got {provider!r}")
@@ -108,6 +109,8 @@ def resolve_llm_settings(det: dict[str, Any]) -> LlmSettings:
 
     nv = _obj(llm, "nvidia", "llm.")
     br = _obj(llm, "bedrock", "llm.")
+    orouter = _obj(llm, "openrouter", "llm.")
+    local = _obj(llm, "local", "llm.")
     bedrock_model = legacy_model
     if br is not None:
         _check_keys(br, {"modelId", "region", "timeoutSeconds", "maxRetries"}, "llm.bedrock")
@@ -134,6 +137,31 @@ def resolve_llm_settings(det: dict[str, Any]) -> LlmSettings:
             enable_thinking=_bool(nv, "enableThinking", "llm.nvidia", None),
             min_output_tokens=int(min_out) if min_out is not None else None,
         )
+
+    if provider == "openrouter":
+        if orouter is None:
+            raise LlmConfigError('llm.provider is "openrouter" but the llm.openrouter block is missing')
+        _check_keys(orouter, {"modelId", "baseUrl", "timeoutSeconds", "maxRetries", "jsonMode"}, "llm.openrouter")
+        model = _text(orouter, "modelId", "llm.openrouter", None)
+        if model is None:
+            raise LlmConfigError("llm.openrouter.modelId is required")
+        return LlmSettings(
+            provider="openrouter", model_id=model, temperature=float(temp),
+            timeout_seconds=float(_num(orouter, "timeoutSeconds", "llm.openrouter", 60.0, positive=True) or 60.0),
+            max_retries=int(_num(orouter, "maxRetries", "llm.openrouter", 2, 0, 10, integer=True) or 0),
+            base_url=str(_text(orouter, "baseUrl", "llm.openrouter", DEFAULT_OPENROUTER_BASE_URL)),
+            json_mode=bool(_bool(orouter, "jsonMode", "llm.openrouter", False)),
+        )
+
+    if provider == "local":
+        if local is None:
+            raise LlmConfigError('llm.provider is "local" but the llm.local block is missing')
+        _check_keys(local, {"modelId"}, "llm.local")
+        model = _text(local, "modelId", "llm.local", None)
+        if model is None:
+            raise LlmConfigError("llm.local.modelId is required")
+        return LlmSettings(provider="local", model_id=model, temperature=float(temp),
+                           timeout_seconds=0.0, max_retries=0)
 
     if bedrock_model is None:
         raise LlmConfigError('llm.provider is "bedrock" but there is no llm.bedrock.modelId (or deprecated bedrock.modelId)')

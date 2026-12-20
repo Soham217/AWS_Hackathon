@@ -1,6 +1,6 @@
 {
   "video": {
-    "path": ""
+    "path": "footage/demo.mp4"
   },
   "worker": {
     "personMinConfidence": 60,
@@ -17,7 +17,7 @@
     "sightingHistoryFrames": 30
   },
   "llm": {
-    "provider": "nvidia",
+    "provider": "openrouter",
     "temperature": 0,
     "nvidia": {
       "modelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -26,6 +26,13 @@
       "maxRetries": 2,
       "jsonMode": true,
       "enableThinking": false
+    },
+    "openrouter": {
+      "modelId": "google/gemma-4-26b-a4b-it:free",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "timeoutSeconds": 120,
+      "maxRetries": 6,
+      "jsonMode": false
     },
     "bedrock": {
       "modelId": "us.amazon.nova-2-lite-v1:0",
@@ -41,6 +48,18 @@
   "weights": {
     "face": 0.6,
     "description": 0.4
+  },
+  "edge": {
+    "modelPath": "worker/tmp/yolov8n.onnx",
+    "modelFormat": "yolov8",
+    "inputSize": 640,
+    "confidence": 0.25,
+    "nmsIou": 0.45,
+    "normalizedBoxes": true,
+    "spoolDir": "worker/tmp/edge-spool",
+    "spoolMaxMessages": 200,
+    "pollSeconds": 0.5,
+    "batchSize": 20
   },
   "matchThreshold": 70,
   "minFaceSimilarity": 80,

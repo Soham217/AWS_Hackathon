@@ -31,6 +31,8 @@ The example venue data is a winter fair ground in Jaipur (`config/zones.json`, `
                                                     │
                        Central Coordinator confirms (a person always decides) or dismisses
                                                     │
+              volunteer mission (Expo app) ── accept ── en route ── found ── reunification ── handover
+                                                    │
         email to security (SNS) and Parent (SES) ── Hindi announcement (model provider + Polly) ── Drone returns ── data deleted
 ```
 
@@ -40,6 +42,7 @@ The example venue data is a winter fair ground in Jaipur (`config/zones.json`, `
 4. A **Match Alert** is raised only when 3 of the last 5 frames of one Sighting pass the threshold, so one bad frame does not raise an alarm.
 5. The **Central Coordinator** sees alerts ranked by Match Score, with the boxed frame, face similarity and description score shown separately, the reasoning, and an estimated location with an error radius on a map.
 6. **Confirmation** sends the emails, plays a Hindi announcement in the coordinator's browser, returns the **Drone** to patrol and deletes the Case's data. **Dismissal** keeps the Case open and the same Sighting does not re-alert immediately.
+7. Confirmation also dispatches a **volunteer mission** to the ground team's Expo app (`volunteer-app/`): the child's Portfolio, the match evidence, the estimated location and a copy of the annotated frame. The first responder to accept leads it through en route, on scene, searching, **child found** (with GPS and a note), the reunification point and the **handover**. The Central Coordinator's console shows the whole response board.
 
 ## What is real and what is simulated
 
@@ -51,6 +54,7 @@ The example venue data is a winter fair ground in Jaipur (`config/zones.json`, `
 | Parent intake, Portfolio extraction, photo upload | Real. |
 | Voice transcription | Real Amazon Transcribe code (language identification). **[TEAM: state whether it was working when you recorded.]** |
 | Emails, announcement, deletion, audit log | Real. |
+| Volunteer responder app | Real Expo app + API (`volunteer-app/`, `safehaven-volunteers`). Dispatch reaches it by 5 s polling; the local notification fires while the app is open (no push service). |
 | Location estimate | Computed from the simulated Drone position and altitude, so it is only as real as that input. |
 
 Nothing is mocked, stubbed or replaced by canned output. Where an AWS service refuses access, the product shows the real error.
@@ -148,6 +152,7 @@ The deployed stack uses the AWS service names above as built by `deploy/`. **[TE
 Fill this in from what you actually ran. Do not tick what you did not run.
 
 - Automated tests exist for the pure match decision, the Drone simulator, the location projection, and the API against real AWS services (`backend/test`, `worker/tests`).
+- The volunteer API is tested against real DynamoDB and S3 (`backend/test/volunteers*.test.ts`, `backend/test/unit/confirmationVolunteer.test.ts`); the Expo app typechecks and exports web, Android and iOS bundles (`volunteer-app/`).
 - The demo acceptance suite (`demo/run-demo.ts`) runs the matching, non-matching and description-only Cases on the same footage, then confirms an alert. **[TEAM: paste the PASS/FAIL table from your final run, or state which items were blocked.]**
 - **[TEAM: Was the stack deployed and the suite run against the deployed URL? State yes or no.]**
 

@@ -43,23 +43,19 @@ export async function submitCase(body: SubmitCase): Promise<CreatedReport> {
   return (await api.post<CreatedReport>('/cases', body)).data;
 }
 
-/** Requests presigned URLs, PUTs each photo straight to the private bucket, then asks the API to verify and record them. */
+/** Uploads photos directly through the backend (avoids S3 CORS issues with presigned URLs). */
 export async function uploadPhotos(created: CreatedReport, photos: Blob[]): Promise<void> {
   const headers = { 'x-upload-token': created.uploadToken };
   const base = `/cases/${created.caseId}/photos`;
-  const { uploads } = (
-    await api.post<{ uploads: { key: string; url: string; contentType: string }[] }>(
-      `${base}/upload-urls`,
-      { photos: photos.map((p) => ({ contentType: p.type, size: p.size })) },
-      { headers },
-    )
-  ).data;
-  for (const [i, u] of uploads.entries()) {
-    // Plain fetch: the S3 URL must not receive the app's Authorization header.
-    const res = await fetch(u.url, { method: 'PUT', headers: { 'content-type': u.contentType }, body: photos[i] });
-    if (!res.ok) throw new Error(`photo upload failed (${res.status})`);
+
+  const formData = new FormData();
+  for (const [i, photo] of photos.entries()) {
+    formData.append('photos', photo, `photo_${i}.${photo.type.split('/')[1] ?? 'jpg'}`);
   }
-  await api.post(`${base}/complete`, { keys: uploads.map((u) => u.key) }, { headers });
+
+  await api.post(`${base}/upload`, formData, {
+    headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+  });
 }
 
 /** Maps an API or network error to a key of the Parent-facing messages. Server text is never shown. */

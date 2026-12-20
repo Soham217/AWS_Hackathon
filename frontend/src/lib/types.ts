@@ -114,3 +114,40 @@ export interface ConfirmResponse {
   outcome?: ConfirmationOutcome;
   outcomeError?: string;
 }
+
+/** Mirrors backend/src/services/volunteerService.ts (volunteer app + console board). */
+export type VolunteerRole = 'volunteer' | 'security' | 'medic';
+export type VolunteerAvailability = 'available' | 'busy' | 'off';
+export type MissionStatus = 'dispatched' | 'accepted' | 'en_route' | 'arrived' | 'searching' | 'child_found' | 'reuniting' | 'reunited' | 'cancelled';
+
+export interface VolunteerProfile {
+  volunteerId: string;
+  name: string;
+  phone: string;
+  role: VolunteerRole;
+  availability: VolunteerAvailability;
+  createdAt: string;
+  lastSeenAt: string;
+  lastLocation?: { lat: number; lng: number };
+}
+
+export interface VolunteerMission {
+  missionId: string;
+  caseId: string;
+  alertId: string;
+  status: MissionStatus;
+  createdAt: string;
+  updatedAt: string;
+  child: { portfolio: Portfolio; zoneId?: string; zoneLabel?: string; zoneLabelHi?: string; lastSeen?: { lat: number; lng: number } };
+  matchScore: number;
+  reasoning: string;
+  attributes: AttributeReasoning[];
+  frameUrl?: string;
+  location?: AlertLocation | null;
+  claimedBy?: { volunteerId: string; name: string; phone: string; role: VolunteerRole };
+  found?: { at: string; byName: string; note: string; location?: { lat: number; lng: number } };
+  reunited?: { at: string; byName: string; note: string };
+  history: { at: string; status: MissionStatus; byName?: string; note?: string }[];
+  demo?: boolean;
+  expiresAt: number;
+}
