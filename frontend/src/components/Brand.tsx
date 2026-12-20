@@ -1,4 +1,4 @@
-/** Shared SafeHaven mark and wordmark for the Parent page and the coordinator console. */
+/** Shared Milap mark and wordmark for the Parent page and the coordinator console. */
 
 export function ShieldMark({ className = 'h-5 w-5' }: { className?: string }) {
   return (
@@ -14,7 +14,6 @@ export function Brand({
   subtitle = 'Central Coordinator',
   className = '',
 }: {
-  /** light = white text for a dark surface, dark = ink text for a light surface */
   tone?: 'light' | 'dark';
   subtitle?: string;
   className?: string;
@@ -31,7 +30,7 @@ export function Brand({
       </span>
       <span className="min-w-0">
         <span className={`block truncate font-display text-[15px] font-semibold leading-none tracking-tight ${onDark ? 'text-white' : 'text-ink'}`}>
-          SafeHaven Aerial
+          Milap
         </span>
         <span className={`mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] ${onDark ? 'text-white/45' : 'text-muted'}`}>{subtitle}</span>
       </span>

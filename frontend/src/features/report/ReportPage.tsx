@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PortfolioView } from '../../components/PortfolioView';
-import { ShieldMark } from '../../components/Brand';
 import { LastSeenMap } from './LastSeenMap';
 import { PortfolioEditor, fromDraft, toDraft } from './PortfolioEditor';
 import { VoiceRecorder } from './VoiceRecorder';
@@ -19,104 +18,65 @@ interface Photo { blob: Blob; previewUrl: string }
 const MAX_DESCRIPTION = 2000;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-// ── Shared bits ────────────────────────────────────────────────────────────
-function CheckIcon({ className = 'h-3 w-3' }: { className?: string }) {
+// ── Design tokens ──────────────────────────────────────────────────────────
+const btn   = 'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 select-none';
+const primary   = `${btn} bg-blue-600 text-white shadow-sm hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1`;
+const secondary = `${btn} border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1`;
+const inputCls  = 'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm transition-shadow duration-150 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 placeholder:text-slate-400';
+
+// Step indicator dot
+function StepDot({ n, active, done }: { n: number; active: boolean; done: boolean }) {
   return (
-    <svg className={className} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-      <polyline points="2,6 5,9 10,3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-all duration-200 ${
+          done   ? 'bg-blue-600 text-white' :
+          active ? 'bg-blue-600 text-white ring-4 ring-blue-100' :
+                   'bg-slate-100 text-slate-400'
+        }`}
+      >
+        {done ? (
+          // checkmark
+          <svg className="h-3.5 w-3.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <polyline points="2,6 5,9 10,3" />
+          </svg>
+        ) : n}
+      </div>
+    </div>
   );
 }
 
-function ArrowRight({ className = 'h-4 w-4' }: { className?: string }) {
+function StepBar({ step }: { step: Step }) {
+  if (step === 'done') return null;
+  const s = step as number;
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M4 12h15M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function AlertIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M12 3.5l9 16H3l9-16zM12 10v4.5M12 17.5h.01" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CameraIcon({ className = 'h-5 w-5' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-      <path d="M4 8h3l2-2.5h6L17 8h3v12H4z" strokeLinejoin="round" />
-      <circle cx="12" cy="13.5" r="3.6" />
-    </svg>
-  );
-}
-
-function SendIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M21 3L10.5 13.5M21 3l-7 18-3.5-7.5L3 10l18-7z" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function ShieldIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-      <path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z" strokeLinejoin="round" />
-      <path d="M9 11.5l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Stepper({ step, t }: { step: Step; t: Record<MessageKey, string> }) {
-  const items = [
-    { n: 1 as const, label: t.step1Short },
-    { n: 2 as const, label: t.step2Short },
-    { n: 3 as const, label: t.step3Short },
-  ];
-  const active = step === 'done' ? 4 : step;
-  return (
-    <div className="flex items-center">
-      {items.map((item, i) => {
-        const done = active > item.n;
-        const current = active === item.n;
-        return (
-          <div key={item.n} className="flex flex-1 items-center gap-1.5 last:flex-none sm:gap-2">
-            <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-200 ${
-                done ? 'bg-ink text-white' : current ? 'bg-accent text-white ring-4 ring-accent/15' : 'bg-paper-dim text-muted'
-              }`}
-            >
-              {done ? <CheckIcon /> : item.n}
-            </span>
-            <span className={`truncate text-[11px] font-semibold sm:text-xs ${current ? 'text-ink' : done ? 'text-ink-soft' : 'text-muted'}`}>
-              {item.label}
-            </span>
-            {i < items.length - 1 && <span className={`mx-1 h-px flex-1 rounded sm:mx-2 ${done ? 'bg-ink/60' : 'bg-line'}`} />}
-          </div>
-        );
-      })}
+    <div className="flex items-center gap-2">
+      {[1, 2, 3].map((n) => (
+        <div key={n} className="flex items-center gap-2">
+          <StepDot n={n} active={s === n} done={s > n} />
+          {n < 3 && (
+            <div className={`h-px w-8 transition-all duration-300 ${s > n ? 'bg-blue-500' : 'bg-slate-200'}`} />
+          )}
+        </div>
+      ))}
     </div>
   );
 }
 
 function ErrorBanner({ message }: { message: string }) {
   return (
-    <div
+    <p
       role="alert"
-      className="animate-slide-up flex items-start gap-2.5 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] leading-5 text-danger"
+      className="animate-slide-up rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
     >
-      <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{message}</span>
-    </div>
+      {message}
+    </p>
   );
 }
 
 function Spinner() {
   return (
-    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
     </svg>
@@ -142,7 +102,6 @@ export function ReportPage() {
   const [error, setError] = useState<MessageKey | null>(null);
   const [created, setCreated] = useState<CreatedReport | null>(null);
   const [photosFailed, setPhotosFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -206,17 +165,6 @@ export function ReportPage() {
     setPhotos(photos.filter((_, j) => j !== i));
   }
 
-  async function copyReference() {
-    if (!created) return;
-    try {
-      await navigator.clipboard.writeText(created.caseId);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard can be blocked; the reference is still on screen.
-    }
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     const r = draft ? fromDraft(draft) : null;
@@ -247,286 +195,240 @@ export function ReportPage() {
   };
 
   return (
-    <div lang={lang} className="min-h-screen bg-paper text-ink">
-      {/* ── Top bar ── */}
-      <header className="sticky top-0 z-30 border-b border-line/80 bg-paper/85 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink text-white shadow-sm">
-              <ShieldMark className="h-5 w-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-display text-[15px] font-semibold leading-none tracking-tight">SafeHaven Aerial</span>
-              <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] text-muted">Parent intake</span>
-            </span>
-          </div>
-          <div
-            role="group"
-            aria-label={messages.en.language + ' / ' + messages.hi.language}
-            className="flex shrink-0 rounded-full border border-line bg-card p-0.5 shadow-sm"
-          >
-            {(['en', 'hi'] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                lang={l}
-                aria-pressed={lang === l}
-                onClick={() => setLang(l)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                  lang === l ? 'bg-ink text-white shadow-sm' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {l === 'en' ? 'English' : 'हिन्दी'}
-              </button>
-            ))}
-          </div>
+    <main lang={lang} className="mx-auto max-w-xl space-y-5 px-4 py-6">
+      {/* ── Header ── */}
+      <header className="flex items-start justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Milap</h1>
+          <p className="text-sm text-slate-500">{t.pageTitle}</p>
+        </div>
+        <div
+          role="group"
+          aria-label={messages.en.language + ' / ' + messages.hi.language}
+          className="flex shrink-0 gap-1"
+        >
+          {(['en', 'hi'] as const).map((l) => (
+            <button
+              key={l} type="button" lang={l}
+              aria-pressed={lang === l}
+              onClick={() => setLang(l)}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-all duration-150 ${
+                lang === l
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {l === 'en' ? 'English' : 'हिन्दी'}
+            </button>
+          ))}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl px-4 pb-20 pt-7 sm:px-6 sm:pt-10">
-        {/* ── Intro ── */}
-        <section>
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-mint opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-mint" />
-            </span>
-            <span className="sh-eyebrow">Response team online</span>
-          </div>
-          <h1 className="mt-3 max-w-xl font-display text-[30px] font-bold leading-[1.08] tracking-tight sm:text-[38px]">
-            {step === 'done' ? t.confirmTitle : t.pageTitle}
-          </h1>
-          <p className="mt-2.5 max-w-xl text-[14px] leading-6 text-muted sm:text-[15px]">
-            {step === 'done' ? t.confirmBody : t.pageSubtitle}
-          </p>
-        </section>
+      {/* ── Step bar (only during active steps) ── */}
+      {step !== 'done' && (
+        <div className="flex items-center gap-3">
+          <StepBar step={step} />
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="text-base font-semibold text-slate-700 outline-none"
+          >
+            {stepTitles[step]}
+          </h2>
+        </div>
+      )}
 
-        {step !== 'done' && (
-          <div className="mt-7">
-            <Stepper step={step} t={t} />
-          </div>
-        )}
+      {/* ── Error ── */}
+      {error && <ErrorBanner message={t[error]} />}
 
-        {/* ── Card ── */}
-        <section className="mt-5 rounded-[26px] border border-line bg-card p-5 shadow-card sm:p-7">
-          {step !== 'done' && (
-            <h2
-              ref={heading}
-              tabIndex={-1}
-              className="mb-5 font-display text-[20px] font-semibold tracking-tight outline-none sm:text-[22px]"
+      {/* ── Step 1: Describe ── */}
+      {step === 1 && (
+        <form onSubmit={readDescription} className="animate-slide-up space-y-4">
+          <p className="text-sm text-slate-500">{t.step1Help}</p>
+          <div>
+            <label htmlFor="description" className="text-sm font-medium text-slate-700">
+              {t.descriptionLabel}
+            </label>
+            <textarea
+              id="description"
+              className={`${inputCls} h-40 resize-none`}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={MAX_DESCRIPTION}
+              required
+            />
+            <p className="mt-1 text-right text-xs text-slate-400">
+              {description.length} / {MAX_DESCRIPTION}
+            </p>
+          </div>
+          <VoiceRecorder
+            lang={lang}
+            onTranscript={(text, language) => {
+              setDescription((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text).slice(0, MAX_DESCRIPTION));
+              setSpokenLang(language);
+            }}
+          />
+          <div>
+            <button type="submit" disabled={busy} className={primary}>
+              {busy && <Spinner />}
+              {busy ? t.reading : t.next}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Step 2: Review ── */}
+      {step === 2 && draft && (
+        <form onSubmit={reviewDone} className="animate-slide-up space-y-4">
+          <p className="text-sm text-slate-500">{t.step2Help}</p>
+          <PortfolioEditor lang={lang} draft={draft} onChange={setDraft} />
+          <div className="flex gap-2">
+            <button type="button" className={secondary} onClick={() => setStep(1)}>{t.back}</button>
+            <button type="submit" className={primary}>{t.next}</button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Step 3: Photos + Location + Submit ── */}
+      {step === 3 && (
+        <form onSubmit={submit} className="animate-slide-up space-y-5">
+
+          {/* Photos */}
+          <div>
+            <label htmlFor="photos" className="text-sm font-medium text-slate-700">
+              {t.photosLabel}
+            </label>
+            <label
+              htmlFor="photos"
+              className="mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 py-5 text-sm text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50"
             >
-              {stepTitles[step].includes(':') ? stepTitles[step].slice(stepTitles[step].indexOf(':') + 1).trim() : stepTitles[step]}
-            </h2>
-          )}
-
-          {error && <div className="mb-4"><ErrorBanner message={t[error]} /></div>}
-
-          {/* ── Step 1: Describe ── */}
-          {step === 1 && (
-            <form onSubmit={readDescription} className="animate-slide-up space-y-5">
-              <div>
-                <div className="flex items-end justify-between gap-2">
-                  <label htmlFor="description" className="sh-label">{t.descriptionLabel}</label>
-                  <span className="text-[11px] tabular-nums text-muted">{description.length} / {MAX_DESCRIPTION}</span>
-                </div>
-                <textarea
-                  id="description"
-                  className="sh-input h-44 resize-none leading-6"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={t.descriptionPlaceholder}
-                  maxLength={MAX_DESCRIPTION}
-                  required
-                />
-                <p className="mt-1.5 text-[12px] leading-5 text-muted">{t.step1Help}</p>
-              </div>
-              <VoiceRecorder
-                lang={lang}
-                onTranscript={(text, language) => {
-                  setDescription((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text).slice(0, MAX_DESCRIPTION));
-                  setSpokenLang(language);
-                }}
+              <svg className="h-6 w-6 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.632-8.983 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z" />
+              </svg>
+              <span>{t.photosHelp}</span>
+              <input
+                id="photos"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="sr-only"
+                onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }}
               />
-              <div className="flex justify-end border-t border-line pt-5">
-                <button type="submit" disabled={busy} className="sh-btn-primary w-full sm:w-auto sm:min-w-36">
-                  {busy && <Spinner />}
-                  {busy ? t.reading : t.next}
-                  {!busy && <ArrowRight />}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* ── Step 2: Review ── */}
-          {step === 2 && draft && (
-            <form onSubmit={reviewDone} className="animate-slide-up space-y-5">
-              <p className="text-[13px] leading-6 text-muted">{t.step2Help}</p>
-              <PortfolioEditor lang={lang} draft={draft} onChange={setDraft} />
-              <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-between">
-                <button type="button" className="sh-btn-secondary w-full sm:w-auto" onClick={() => setStep(1)}>{t.back}</button>
-                <button type="submit" className="sh-btn-primary w-full sm:w-auto sm:min-w-36">
-                  {t.next}
-                  <ArrowRight />
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* ── Step 3: Photos, email, location, submit ── */}
-          {step === 3 && (
-            <form onSubmit={submit} className="animate-slide-up space-y-6">
-              {/* Photos */}
-              <div>
-                <div className="flex items-end justify-between gap-2">
-                  <label htmlFor="photos" className="sh-label">{t.photosLabel}</label>
-                  <span className="text-[11px] tabular-nums text-muted">{photos.length} / {MAX_PHOTOS}</span>
-                </div>
-                <label
-                  htmlFor="photos"
-                  className="mt-2 flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-line bg-paper px-4 py-4 transition-colors hover:border-accent/40 hover:bg-accent-soft/40"
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-card text-muted shadow-sm">
-                    <CameraIcon />
-                  </span>
-                  <span className="min-w-0 flex-1 text-[13px] leading-5 text-muted">{t.photosHelp}</span>
-                  <input
-                    id="photos"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }}
-                  />
-                </label>
-                {photos.length > 0 && (
-                  <ul className="mt-3 flex flex-wrap gap-2.5">
-                    {photos.map((p, i) => (
-                      <li key={p.previewUrl} className="animate-scale-in group relative">
-                        <img src={p.previewUrl} alt="" className="h-24 w-24 rounded-xl border border-line object-cover shadow-sm" />
-                        <button
-                          type="button"
-                          aria-label={t.photoRemove}
-                          onClick={() => removePhoto(i)}
-                          className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white shadow-md transition-opacity hover:bg-danger"
-                        >
-                          <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <path d="M2 2l8 8M10 2l-8 8" strokeLinecap="round" />
-                          </svg>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Email */}
-              <div>
-                <label htmlFor="email" className="sh-label">{t.emailLabel}</label>
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  maxLength={254}
-                  className="sh-input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
-                <p className="mt-1.5 text-[12px] leading-5 text-muted">{t.emailHelp}</p>
-              </div>
-
-              {/* Zone */}
-              <div>
-                <label htmlFor="zone" className="sh-label">{t.zoneLabel}</label>
-                <select
-                  id="zone"
-                  className="sh-input appearance-none bg-[length:16px] bg-[right_14px_center] bg-no-repeat pr-10"
-                  style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236E766F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E\")" }}
-                  value={zoneId}
-                  onChange={(e) => chooseZone(e.target.value)}
-                >
-                  <option value="">{t.zoneUnknown}</option>
-                  {zones.map((z) => (
-                    <option key={z.id} value={z.id}>{z.label[lang]}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Map */}
-              {zone && point && (
-                <div className="animate-fade-in space-y-2">
-                  <p id="map-label" className="sh-label">{t.mapLabel}</p>
-                  <div role="group" aria-labelledby="map-label" className="overflow-hidden rounded-2xl border border-line shadow-sm">
-                    <LastSeenMap center={zone.center} point={point} onPick={setPoint} />
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[12px] text-muted">{t.mapHelp}</p>
-                    <button type="button" className="sh-btn-ghost !px-2.5 !py-1.5 text-xs" onClick={() => setPoint(zone.center)}>
-                      {t.useZoneCentre}
+            </label>
+            {photos.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {photos.map((p, i) => (
+                  <li key={p.previewUrl} className="animate-scale-in group relative w-24">
+                    <img src={p.previewUrl} alt="" className="h-24 w-24 rounded-lg border border-slate-200 object-cover shadow-sm" />
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(i)}
+                      className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white opacity-0 shadow transition-opacity group-hover:opacity-100"
+                    >
+                      <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <path d="M2 2l8 8M10 2l-8 8" strokeLinecap="round" />
+                      </svg>
                     </button>
-                  </div>
-                </div>
-              )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-              {/* Privacy */}
-              <div className="flex items-start gap-2.5 rounded-2xl bg-mint-soft/70 px-3.5 py-3 text-[12px] leading-5 text-ink-soft">
-                <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-mint" />
-                <span>{t.privacyNotice}</span>
+          {/* Email */}
+          <div>
+            <label htmlFor="email" className="text-sm font-medium text-slate-700">
+              {t.emailLabel}
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              className={inputCls}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+
+          {/* Zone */}
+          <div>
+            <label htmlFor="zone" className="text-sm font-medium text-slate-700">
+              {t.zoneLabel}
+            </label>
+            <select
+              id="zone"
+              className={inputCls}
+              value={zoneId}
+              onChange={(e) => chooseZone(e.target.value)}
+            >
+              <option value="">{t.zoneUnknown}</option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>{z.label[lang]}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Map */}
+          {zone && point && (
+            <div className="animate-fade-in space-y-2">
+              <p id="map-label" className="text-sm font-medium text-slate-700">{t.mapLabel}</p>
+              <div role="group" aria-labelledby="map-label" className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
+                <LastSeenMap center={zone.center} point={point} onPick={setPoint} />
               </div>
-
-              <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-between">
-                <button type="button" className="sh-btn-secondary w-full sm:w-auto" onClick={() => setStep(2)}>{t.back}</button>
-                <button type="submit" disabled={busy} className="sh-btn-accent w-full sm:w-auto sm:min-w-40">
-                  {busy ? <Spinner /> : <SendIcon />}
-                  {busy ? t.sending : t.submit}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* ── Done ── */}
-          {step === 'done' && created && (
-            <div className="animate-scale-in space-y-5">
-              <div className="flex flex-col items-center text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-mint-soft">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-mint text-white shadow-sm">
-                    <CheckIcon className="h-5 w-5" />
-                  </div>
-                </div>
-                <p className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-medium text-mint">
-                  <span className="h-1.5 w-1.5 rounded-full bg-mint" />
-                  {t.confirmKeepOpen}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-3.5 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="sh-eyebrow">{t.confirmReference}</p>
-                  <p className="mt-0.5 break-all font-mono text-[12px] text-ink">{created.caseId}</p>
-                </div>
-                <button type="button" onClick={() => void copyReference()} className="sh-btn-secondary shrink-0 !px-3 !py-1.5 text-xs">
-                  {copied ? t.copied : 'Copy'}
-                </button>
-              </div>
-
-              {photosFailed && (
-                <p role="alert" className="animate-slide-up rounded-xl border border-amber/25 bg-amber-soft px-3.5 py-2.5 text-[13px] leading-5 text-amber">
-                  {t.photosFailed}
-                </p>
-              )}
-
-              <div>
-                <h3 className="mb-2 text-[13px] font-semibold text-ink">{t.confirmUnderstood}</h3>
-                <PortfolioView portfolio={created.portfolio} />
-              </div>
+              <p className="text-xs text-slate-400">{t.mapHelp}</p>
+              <button type="button" className={secondary} onClick={() => setPoint(zone.center)}>
+                {t.useZoneCentre}
+              </button>
             </div>
           )}
-        </section>
 
-        {step !== 'done' && step !== 3 && (
-          <p className="mx-auto mt-5 max-w-xl text-center text-[11.5px] leading-5 text-muted">{t.privacyNotice}</p>
-        )}
-      </main>
-    </div>
+          {/* Privacy */}
+          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-500 leading-relaxed">
+            {t.privacyNotice}
+          </p>
+
+          <div className="flex gap-2">
+            <button type="button" className={secondary} onClick={() => setStep(2)}>{t.back}</button>
+            <button type="submit" disabled={busy} className={primary}>
+              {busy && <Spinner />}
+              {busy ? t.sending : t.submit}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Done ── */}
+      {step === 'done' && created && (
+        <section className="animate-scale-in space-y-4 rounded-xl border border-green-200 bg-green-50 p-5 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+              <svg className="h-4 w-4" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <polyline points="2,6 5,9 10,3" />
+              </svg>
+            </div>
+            <div>
+              <p className="font-semibold text-green-800">{t.confirmBody}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{t.confirmReference}: {created.caseId}</p>
+            </div>
+          </div>
+
+          {photosFailed && (
+            <p role="alert" className="animate-slide-up rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              {t.photosFailed}
+            </p>
+          )}
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-green-800">{t.confirmUnderstood}</h3>
+            <PortfolioView portfolio={created.portfolio} />
+          </div>
+        </section>
+      )}
+
+      {step !== 3 && step !== 'done' && (
+        <p className="text-xs text-slate-400">{t.privacyNotice}</p>
+      )}
+    </main>
   );
 }
