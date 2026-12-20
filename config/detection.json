@@ -3,10 +3,10 @@
     "path": "footage/footage-1.mp4"
   },
   "worker": {
-    "detector": "local",
-    "personMinConfidence": 60,
-    "cropPaddingFraction": 0.15,
-    "minCropPixels": 24,
+    "detector": "rekognition",
+    "personMinConfidence": 55,
+    "cropPaddingFraction": 0.2,
+    "minCropPixels": 20,
     "trackIouThreshold": 0.3,
     "trackMaxGapSeconds": 3,
     "casePollSeconds": 3,
@@ -18,8 +18,11 @@
     "sightingHistoryFrames": 30
   },
   "llm": {
-    "provider": "nvidia",
+    "provider": "local",
     "temperature": 0,
+    "local": {
+      "modelId": "HuggingFaceTB/SmolVLM-256M-Instruct"
+    },
     "nvidia": {
       "modelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "baseUrl": "https://integrate.api.nvidia.com/v1",
@@ -47,8 +50,8 @@
     "temperature": 0
   },
   "weights": {
-    "face": 0.6,
-    "description": 0.4
+    "face": 0.3,
+    "description": 0.7
   },
   "edge": {
     "modelPath": "worker/tmp/yolov8n.onnx",
@@ -62,11 +65,11 @@
     "pollSeconds": 0.5,
     "batchSize": 20
   },
-  "matchThreshold": 70,
-  "minFaceSimilarity": 80,
+  "matchThreshold": 55,
+  "minFaceSimilarity": 70,
   "window": {
     "size": 5,
-    "requiredPasses": 3
+    "requiredPasses": 2
   },
   "analysisFps": 1,
   "caseTimeoutMinutes": 30,
@@ -74,12 +77,12 @@
     "checkSeconds": 15
   },
   "faceQuality": {
-    "minFacePixels": 40,
-    "minSharpness": 40,
-    "minBrightness": 30,
-    "maxPoseYaw": 45,
-    "minConfidence": 90,
-    "cropPaddingFraction": 0.25
+    "minFacePixels": 24,
+    "minSharpness": 25,
+    "minBrightness": 20,
+    "maxPoseYaw": 60,
+    "minConfidence": 80,
+    "cropPaddingFraction": 0.3
   },
   "presignedUrlSeconds": 900,
   "securityEmail": "",

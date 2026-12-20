@@ -33,6 +33,11 @@ export function createLlmProvider(detection: { llm?: LlmSection; bedrock?: Legac
       reasoningEffort: process.env.LLM_REASONING_EFFORT?.trim() || undefined,
     });
   }
+  if (resolved.provider === 'local') {
+    throw new LlmConfigError(
+      'llm.provider "local" runs in the Python worker only. The backend needs LLM_BASE_URL (self-hosted endpoint) or a hosted provider.',
+    );
+  }
   if (resolved.provider === 'nvidia') {
     if (!resolved.nvidia) throw new LlmConfigError('llm.nvidia is missing');
     if (!loadNvidiaApiKey()) {

@@ -43,14 +43,22 @@ export const openrouterBlockSchema = z
   })
   .strict();
 
+/** `llm.local`: the worker's in-process vision-language model (torch/transformers). The backend cannot run it. */
+export const localBlockSchema = z
+  .object({
+    modelId: z.string().min(1),
+  })
+  .strict();
+
 export const llmSchema = z
   .object({
-    provider: z.enum(['nvidia', 'bedrock', 'openrouter']),
+    provider: z.enum(['nvidia', 'bedrock', 'openrouter', 'local']),
     /** Defaults to the deprecated `bedrock.temperature`, then 0. */
     temperature: z.number().min(0).max(1).optional(),
     nvidia: nvidiaBlockSchema.optional(),
     bedrock: bedrockBlockSchema.optional(),
     openrouter: openrouterBlockSchema.optional(),
+    local: localBlockSchema.optional(),
   })
   .strict();
 
@@ -66,6 +74,8 @@ export interface ResolvedLlmConfig {
   nvidia?: zod.infer<typeof nvidiaBlockSchema>;
   bedrock?: { modelId: string; region: string; timeoutSeconds: number; maxRetries: number };
   openrouter?: zod.infer<typeof openrouterBlockSchema>;
+  /** Worker-only in-process vision model; the backend reports its model id but cannot run it. */
+  local?: zod.infer<typeof localBlockSchema>;
   /** Model id of the selected provider. */
   modelId: string;
 }
@@ -103,6 +113,10 @@ export function resolveLlmConfig(input: { llm?: LlmSection; bedrock?: LegacyBedr
         maxRetries: llm.bedrock?.maxRetries ?? 2,
       }
     : undefined;
+  if (llm.provider === 'local') {
+    if (!llm.local) throw new Error('llm.provider is "local" but the llm.local block is missing');
+    return { provider: 'local', temperature, nvidia: llm.nvidia, bedrock, local: llm.local, modelId: llm.local.modelId };
+  }
   if (llm.provider === 'nvidia') {
     if (!llm.nvidia) throw new Error('llm.provider is "nvidia" but the llm.nvidia block is missing');
     return { provider: 'nvidia', temperature, nvidia: llm.nvidia, bedrock, modelId: llm.nvidia.modelId };
