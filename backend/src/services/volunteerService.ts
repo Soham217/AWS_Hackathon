@@ -118,6 +118,8 @@ export interface DemoMissionInput {
   zoneLabel?: string;
   zoneLabelHi?: string;
   center?: LatLng;
+  /** Pick a canned child deterministically (the console uses random). */
+  variantIndex?: number;
 }
 
 export interface VolunteerService {
@@ -183,7 +185,7 @@ const DEMO_CHILDREN: {
       hair: 'black',
       otherDetails: ['holds a small toy elephant'],
       originalText:
-        'Demo child: about 7 years old, red puffer jacket, blue jeans, white sneakers, black hair, yellow backpack and a small toy elephant.',
+        'About 7 years old, red puffer jacket, blue jeans, white sneakers, black hair, yellow backpack and a small toy elephant.',
     },
     matchScore: 91,
     attributes: [
@@ -206,7 +208,7 @@ const DEMO_CHILDREN: {
       approximateAge: '5 years',
       hair: 'brown curls',
       otherDetails: ['holds a stuffed rabbit', 'speaks Hindi'],
-      originalText: 'Demo child: about 5 years old, green raincoat, grey trousers, red boots, brown curly hair, carrying a stuffed rabbit.',
+      originalText: 'About 5 years old, green raincoat, grey trousers, red boots, brown curly hair, carrying a stuffed rabbit.',
     },
     matchScore: 86,
     attributes: [
@@ -229,7 +231,7 @@ const DEMO_CHILDREN: {
       approximateAge: '9 years',
       hair: 'short',
       otherDetails: ['wears glasses', 'orange cap'],
-      originalText: 'Demo child: about 9 years old, navy hoodie, black shorts, blue backpack, glasses and an orange cap.',
+      originalText: 'About 9 years old, navy hoodie, black shorts, blue backpack, glasses and an orange cap.',
     },
     matchScore: 88,
     attributes: [
@@ -433,7 +435,7 @@ export function createVolunteerService(deps: {
       const missionId = crypto.randomUUID();
       const at = nowIso();
       const center = input.center ?? { lat: 26.9124, lng: 75.7873 };
-      const demo = DEMO_CHILDREN[Math.floor(Math.random() * DEMO_CHILDREN.length)];
+      const demo = DEMO_CHILDREN[(input.variantIndex ?? Math.floor(Math.random() * DEMO_CHILDREN.length)) % DEMO_CHILDREN.length];
       const mission: VolunteerMission = {
         missionId,
         caseId: 'demo-case',
