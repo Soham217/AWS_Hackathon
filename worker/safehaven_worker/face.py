@@ -32,6 +32,7 @@ from . import logging_util as lg
 from .config import FaceQualityConfig, WorkerConfig
 from .imaging import encode_jpeg, pixel_rect
 from .resilience import CallBudgetExceeded, CallLimiter, call_with_retry
+from . import recognition_client as _rec
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # Rekognition limit for image bytes
 MAX_REFERENCE_SIDE = 4096
@@ -168,6 +169,11 @@ class FaceSignal:
         self._refs: dict[str, ReferenceFaces | None] = {}  # None: this Case has no usable reference faces
         self._retry_at: dict[str, float] = {}
         self._assessed: dict[tuple[str, int], FaceAssessment] = {}
+        # Recognition API: per-case reference embeddings (list of 512-dim lists)
+        self._rec_embeddings: dict[str, list[list[float]]] = {}
+        self._use_rec_api = _rec.is_available()
+        if self._use_rec_api:
+            lg.info("recognition API available — using self-hosted ArcFace instead of Rekognition")
 
     def _call(self, fn: Callable[[], Any], what: str) -> Any:
         return call_with_retry(fn, self._limiter, self._cfg.limits.max_retries, self._sleep, what=what)
@@ -177,6 +183,7 @@ class FaceSignal:
     def forget_case(self, case_id: str) -> None:
         self._refs.pop(case_id, None)
         self._retry_at.pop(case_id, None)
+        self._rec_embeddings.pop(case_id, None)
 
     def reference_faces(self, case: Any) -> ReferenceFaces | None:
         """The Case's reference collection, creating and filling it the first time. None when the Case has
@@ -260,6 +267,18 @@ class FaceSignal:
         if jpeg is None:
             lg.error("reference photo is not a usable image", caseId=case_id, photoKey=key)
             return 0
+
+        # --- Recognition API: enroll the photo and cache the embedding ---
+        if self._use_rec_api:
+            emb = _rec.enroll(jpeg)
+            if emb is not None:
+                self._rec_embeddings.setdefault(case_id, []).append(emb)
+                lg.info("recognition API: reference photo enrolled", caseId=case_id, photoKey=key)
+                # Still fall through to Rekognition indexing so both paths work
+            else:
+                lg.warn("recognition API: enroll returned no embedding, falling back to Rekognition",
+                        caseId=case_id, photoKey=key)
+
         try:
             res = self._call(lambda: self._rek.index_faces(
                 CollectionId=collection_id, Image={"Bytes": jpeg}, ExternalImageId=ext_id,
@@ -325,6 +344,20 @@ class FaceSignal:
             return FaceResult(None, False, "face check unavailable")
         if not assessment.usable or assessment.box is None:
             return FaceResult(None, False, assessment.reason)
+
+        # --- Recognition API path (preferred when available) ---
+        embeddings = self._rec_embeddings.get(case.case_id)
+        if self._use_rec_api and embeddings:
+            best_sim: float | None = None
+            for emb in embeddings:
+                sim = _rec.match(emb, crop_jpeg)
+                if sim is not None:
+                    best_sim = sim if best_sim is None else max(best_sim, sim)
+            if best_sim is not None:
+                return FaceResult(best_sim, True, "recognition-api")
+            lg.warn("recognition API match returned None, falling back to Rekognition", caseId=case.case_id)
+
+        # --- Rekognition fallback ---
         img = cv2.imdecode(np.frombuffer(crop_jpeg, np.uint8), cv2.IMREAD_COLOR)
         h, w = img.shape[:2]
         x1, y1, x2, y2 = pixel_rect(assessment.box, w, h, self._cfg.face_quality.crop_padding_fraction)
