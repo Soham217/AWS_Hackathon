@@ -1,80 +1,303 @@
-# SafeHaven Aerial
+# Milap — Intelligent Aerial Search & Child Identification Platform
 
-Drone-based lost child detection for crowded winter events. See `.scratch/safehaven-aerial/spec.md`, `GLOSSARY.md` and `docs/adr/`.
+> *"So every child has a safer way home."*
+
+Milap is a full-stack, drone-assisted missing child detection system built for crowded public events like winter fairs and melas. When a child goes missing, a parent scans a QR code, submits a description and photo, and Milap dispatches drones to search the venue — using AI to identify and reunite the child with their family.
+
+Built for the AWS Hackathon.
+
+---
+
+## Architecture
 
 ```
-backend/    Express API (TypeScript, CommonJS). See backend/README.md.
-frontend/   React + Vite + Tailwind. /report (Parent), /console (Central Coordinator).
-volunteer-app/  Expo (React Native) responder app: receives a confirmed match, walks the response, reports found/reunited.
-worker/     Python video worker (OpenCV, boto3). See worker/README.md.
-config/     aws.json, detection.json (see config/README.md).
-scripts/    verify-aws.ps1, check-footage.ps1 (footage check, real Rekognition), setup-cognito.ps1, make-zone-qr.mjs (zone QR PNGs, needs PUBLIC_REPORT_URL), smoke-test-deployed.ps1.
-deploy/     Dockerfile and scripts for Amplify + Fargate.
-footage/    Demo clip goes here (gitignored, copied into the image). See footage/README.md.
-demo/       Demo acceptance suite, video script, architecture diagram, pre-flight checklist. See demo/README.md.
-WRITEUP.md  Judges' writeup.
+frontend/           React + Vite + Tailwind CSS
+                      /report   → Parent intake (QR-code target, public)
+                      /console  → Central Coordinator dashboard (authority only)
+
+backend/            TypeScript + Express API
+                      Drone fleet simulator (in-process)
+                      LLM portfolio extraction (custom OpenAI-compatible endpoint)
+                      Photo upload proxy (backend→S3, bypasses browser CORS)
+
+worker/             Python video worker
+                      OpenCV frame extraction + person detection (YOLO ONNX)
+                      Face recognition (ArcFace via self-hosted recognition-api)
+                      Description scoring via LLM vision
+                      Writes Sightings + Match Alerts to DynamoDB
+
+recognition-api/    Self-hosted ArcFace face recognition (FastAPI + InsightFace)
+                      CPU-only, no GPU required
+                      POST /enroll  — reference photo → 512-dim embedding
+                      POST /match   — embedding + candidate crop → similarity 0–100
+
+config/             aws.json, detection.json, simulation.json, zones.json
+deploy/             EC2 single-instance deploy (two URLs: public + authority)
+scripts/            QR code generator, AWS verification, smoke tests
+footage/            Demo video clip (gitignored, place here before running worker)
 ```
 
-Deploying to AWS (Amplify + Fargate): see deploy/README.md.
+### AWS services used
 
-## Prerequisites
+| Service | Purpose |
+|---------|---------|
+| **Amazon DynamoDB** | Cases, Sightings, Match Alerts, Drones, Audit Log |
+| **Amazon S3** | Reference photos, annotated frames, audio announcements |
+| **Amazon Rekognition** | Person detection (DetectLabels), face matching (SearchFacesByImage) |
+| **Amazon Bedrock** | Description scoring (Nova 2 Lite via cross-region inference profile) |
+| **Amazon Transcribe** | Voice description → text (English + Hindi) |
+| **Amazon Polly** | Public announcement synthesis (Kajal/neural, hi-IN) |
+| **Amazon SNS** | Email notifications to parent and security on match confirmation |
+| **Amazon SES** | Transactional parent email |
+| **Amazon Cognito** | Coordinator sign-in (JWT, Cognito User Pool) |
 
-- Node.js 20+ and the AWS CLI.
-- The `safehaven` AWS CLI profile (least-privilege dev user from ticket 01). Never put keys in the repo.
-- Cognito set up once with the default (admin) profile: `powershell -File scripts\setup-cognito.ps1`. It is idempotent, writes the pool and client ids into `config\aws.json`, and stores the coordinator's password only in `.secrets\coordinator-password.txt` (gitignored).
+### Maps
 
-## Run locally (Windows PowerShell)
+Mappls (MapmyIndia) Web Maps SDK v3 — 3D vector tiles, India-first detail. Replaces OpenStreetMap/Leaflet. API key in `VITE_MAPPLS_KEY`.
 
-Backend (terminal 1):
+### LLM
+
+Portfolio extraction and description scoring run through a custom OpenAI-compatible endpoint (`LLM_BASE_URL` in `backend/.env`) backed by **Qwen2.5-7B** via llama.cpp. Bedrock is configured as the primary in `config/detection.json` and takes over automatically when model access is granted.
+
+---
+
+## End-to-end flow
+
+```
+Parent scans QR → /report
+  ↓ types or speaks description (EN/HI)
+  ↓ Transcribe converts voice to text
+  ↓ LLM extracts structured child portfolio
+  ↓ uploads reference photo (proxied through backend → S3)
+  ↓ case created in DynamoDB
+
+Coordinator sees case at /console
+  ↓ reviews portfolio + photo
+  ↓ drones dispatched to last-seen zone (simulated fleet)
+
+Python worker processes drone footage
+  ↓ OpenCV: extract frames, detect + track persons
+  ↓ ArcFace (recognition-api): face similarity vs reference photo
+  ↓ LLM vision: description score vs candidate crop
+  ↓ writes Sighting + Match Alert to DynamoDB
+
+Coordinator reviews match alert
+  ↓ annotated frame, face score, description score, reasoning
+  ↓ Confirm → SNS email to parent + security
+            → Polly generates Hindi public announcement
+            → S3 cleanup scheduled (24 h retention, ADR 0002)
+```
+
+---
+
+## Running locally
+
+### Prerequisites
+
+- Node.js 22+, Python 3.11+, npm
+- AWS CLI v2 with credentials that have DynamoDB, S3, Rekognition, Bedrock, Polly, SNS, SES, Transcribe, Cognito access
+- `backend/.env` with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LLM_BASE_URL`, `LLM_MODEL_ID`
+- `frontend/.env.local` with `VITE_API_BASE_URL`, `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_MAPPLS_KEY`
+
+### Backend (terminal 1)
 
 ```powershell
 cd backend
 npm install
-$env:AWS_PROFILE = 'safehaven'
-npm run dev            # http://localhost:3001/api/health
+npm run dev        # http://localhost:3001/api/health
 ```
 
-Frontend (terminal 2):
+The backend loads credentials from `backend/.env` automatically via `src/loadEnv.ts`.
+
+### Frontend (terminal 2)
 
 ```powershell
 cd frontend
-npm install   
-npm run dev            # http://localhost:5173/report and /console
+npm install
+npx vite           # http://localhost:5173
 ```
 
-Sign in to `/console` with the user in `.secrets\coordinator-password.txt`.
+| URL | Access |
+|-----|--------|
+| `http://localhost:5173/report` | Parent / QR-code — public intake form |
+| `http://localhost:5173/console` | Coordinator — requires Cognito sign-in |
+
+Sign in to `/console` with the credentials in `.secrets/coordinator-password.txt`.
+
+### Local voice transcription (optional)
+
+Voice input uses a local Whisper sidecar by default:
+
+```powershell
+.\scripts\start-transcriber.ps1    # first run downloads ~1.1 GB of Whisper models
+```
+
+Listens on `127.0.0.1:8765`. Without it, voice input returns 503 and the parent types instead. To use Amazon Transcribe, set `transcription.provider` to `"amazon-transcribe"` in `config/detection.json`.
+
+### Python worker (terminal 3, needs footage)
+
+Place your demo video at the path set in `config/detection.json → video.path`, then:
+
+```powershell
+cd worker
+pip install -r requirements.txt
+python -m safehaven_worker
+```
+
+### Self-hosted face recognition API (optional, replaces Rekognition)
+
+```bash
+cd recognition-api
+docker build -t safehaven-recognition .
+docker run -p 8000:8000 safehaven-recognition
+```
+
+Set `RECOGNITION_API_URL=http://localhost:8000` in `backend/.env`. The worker's `face.py` uses it automatically; falls back to Rekognition when unset.
+
+---
+
+## Deploying to EC2
+
+One EC2 instance, two URLs:
+
+| URL | Who uses it |
+|-----|-------------|
+| `http://<IP>/report` | Parents (QR codes point here) — `/report` only, everything else returns 403 |
+| `http://<IP>:8080/console` | Coordinators / authority — full app |
+
+### Deploy via AWS Console (recommended — Soham IAM user lacks EC2 permissions)
+
+1. Generate the filled userdata script:
+
+```powershell
+$e = @{}
+Get-Content backend\.env | Where-Object { $_ -match '=' } | ForEach-Object { $k,$v = $_ -split '=',2; $e[$k.Trim()]=$v.Trim() }
+(Get-Content deploy\ec2-userdata.sh -Raw) `
+  -replace '__AWS_ACCESS_KEY_ID__',     $e['AWS_ACCESS_KEY_ID'] `
+  -replace '__AWS_SECRET_ACCESS_KEY__', $e['AWS_SECRET_ACCESS_KEY'] `
+  -replace '__LLM_BASE_URL__',          $e['LLM_BASE_URL'] `
+  -replace '__LLM_MODEL_ID__',          $e['LLM_MODEL_ID'] |
+  Set-Content deploy\ec2-userdata-filled.sh
+```
+
+2. Launch EC2 in the AWS Console:
+   - **AMI**: Amazon Linux 2023 (x86_64)
+   - **Instance type**: `t3.medium`
+   - **Security group inbound**: ports 22, 80, 8080
+   - **User data**: paste contents of `deploy/ec2-userdata-filled.sh`
+
+3. Deployment completes in 8–12 minutes. Watch progress:
+   ```bash
+   ssh -i key.pem ec2-user@<IP> 'tail -f /var/log/safehaven-deploy.log'
+   ```
+
+For full details see `deploy/EC2-DEPLOY.md`.
+
+### Deploy via script (needs an AWS profile with EC2 permissions)
+
+```powershell
+powershell -File deploy\launch-ec2.ps1 -AwsProfile <admin-profile>
+```
+
+---
+
+## Generating QR codes
+
+```powershell
+# Zone-specific QR codes (requires PUBLIC_REPORT_URL set)
+PUBLIC_REPORT_URL=http://<IP>/report node scripts/make-zone-qr.mjs
+```
+
+Or point any QR generator at `http://<IP>/report`.
+
+---
 
 ## Tests
 
 ```powershell
-cd backend
-$env:AWS_PROFILE = 'safehaven'
-npm run test:unit      # pure functions, no AWS
-npm test               # unit + API tests against real DynamoDB, Cognito and the configured model provider
-npm run typecheck; npm run lint; npm run build
-cd ..\frontend; npm run lint; npm run build
+# Backend unit tests (no AWS)
+cd backend && npm run test:unit
+
+# Backend integration tests (real DynamoDB + Cognito)
+cd backend && npm test
+
+# Frontend type-check + build
+cd frontend && npx tsc -b --noEmit && npx vite build
+
+# Python worker unit tests
+cd worker && python -m pytest tests/
 ```
 
-API tests start the real app on a random port. They create uniquely identified Cases and delete them afterwards. Nothing is mocked.
+---
 
-## Toolchain note
+## Repository layout
 
-This machine's Windows Application Control blocks native Node add-ons (`.node` files) from rollup, rolldown and similar. So the frontend uses Vite 6 and both packages override `rollup` with `@rollup/wasm-node`, the backend uses Vitest 3, and Tailwind 3 (pure JS) is used instead of Tailwind 4.
+```
+backend/
+  src/
+    controllers/    photoController, caseController ...
+    routes/         parentIntakeRoutes, caseRoutes, droneRoutes ...
+    services/       caseService, alertService, auditService,
+                    portfolioService (LLM), photoService (S3),
+                    fleetSimulator, transcriptionProvider ...
+    utils/          config, auth, validation, presign, imageType ...
+  src/loadEnv.ts    loads backend/.env before AWS SDK clients init
 
-## Status
+frontend/
+  src/
+    features/
+      report/       ReportPage, VoiceRecorder, LastSeenMap (Mappls)
+      console/      ConsolePage, FleetMapPanel, MatchAlertsPanel,
+                    AlertLocationMap, VolunteerPanel ...
+    lib/            api.ts, auth.ts, env.ts, mapplsLoader.ts
 
-- Working against real AWS: DynamoDB (Cases), Cognito (Central Coordinator sign-in, JWT checks).
-- **Amazon Bedrock is blocked on AWS access**: Bedrock invoke (Nova 2 Lite, `us.amazon.nova-2-lite-v1:0`) returns `ValidationException: Operation not allowed` because of an account-level hold. The model now runs behind a provider adapter (ADR 0004) with an NVIDIA-hosted model as the interim provider (`llm.provider` in `config/detection.json`; key in `NVIDIA_API_KEY` or the gitignored `.secrets/nvidia.env`). Portfolio extraction and the Hindi announcement work through it. NVIDIA's image path was down (`503 content safety screening is temporarily unavailable`) when this was written, so the description score on images could not be run. Switching to Bedrock is one config line; it is a privacy trade-off to send crops to a third party, see `WRITEUP.md`.
-- **Blocked on AWS access**: Amazon Transcribe (subscription not active). Voice intake is ticket 12; typed descriptions are the channel until then, and the transcription provider returns a "not configured" error.
-- Ticket 06 (worker, written and tested against real Rekognition, S3 and DynamoDB): video loop and sampler, person detection and tracking, Sighting and Match Alert writers, GET /api/alerts, console Match Alerts panel. **Blocked on the model provider**: the description score needs an image answer (Bedrock hold, and the NVIDIA image outage above), so no Match Alert can be raised yet. **Blocked on footage**: set `video.path` in config/detection.json (check the clip first with `scripts\check-footage.ps1`) to run the worker.
-- Volunteer response (`volunteer-app/`, Expo): a Confirmation dispatches the child's snapshot to on-duty responders; accept, en route, on scene, searching, found with GPS, reunification and handover, all persisted in `safehaven-volunteers` and shown on the console's Volunteer Response board. Demo missions can be seeded from the console while the model providers are blocked. Tested against real DynamoDB/S3 (`backend/test/volunteers*.test.ts`) and in the browser build.
+worker/
+  safehaven_worker/
+    main.py         entry point
+    pipeline.py     per-frame orchestration
+    detector.py     YOLO ONNX person detection
+    face.py         ArcFace + Rekognition face matching
+    scorer.py       LLM description scoring
+    tracker.py      IoU-based person tracker
+    store.py        DynamoDB writes (Sightings, Match Alerts)
+    location.py     GPS estimation from drone position + frame geometry
 
-## Local voice transcription (optional)
+recognition-api/
+  app/main.py       FastAPI: /enroll, /match, /match-images, /health
+  Dockerfile        bakes buffalo_sc ArcFace model at build time
 
-Voice descriptions are transcribed by a local Whisper service by default (`config/detection.json` `transcription.provider = "local-whisper"`). Start it in a second PowerShell window before the backend:
+config/
+  aws.json          region, bucket, table names, Cognito, IAM arns
+  detection.json    model weights, thresholds, LLM provider config
+  simulation.json   drone fleet, waypoints, tick rate
+  zones.json        venue zones with polygons
 
-```powershell
-.\scripts\start-transcriber.ps1        # first run: creates transcriber/.venv, installs, downloads ~1.1 GB of models
+deploy/
+  ec2-userdata.sh   single-instance deploy script (placeholders)
+  launch-ec2.ps1    PowerShell launcher (needs EC2 IAM permissions)
+  EC2-DEPLOY.md     step-by-step deploy guide
+  Dockerfile        backend container for Fargate
+  entrypoint.sh     starts API + Python worker with backoff restart
 ```
 
-It listens on `127.0.0.1:8765` only. Without it the Parent page still works: voice input answers 503 and the Parent types the description. To use Amazon Transcribe instead, set `transcription.provider` to `amazon-transcribe`. Details: `transcriber/README.md`.
+---
+
+## Known limitations
+
+| Item | Status |
+|------|--------|
+| Bedrock model access | `Operation not allowed` on this account — using custom LLM endpoint (`LLM_BASE_URL`) instead. One config line to switch back. |
+| Amazon Transcribe | Subscription not active on this account — using local Whisper (`transcriber/`) by default. |
+| Drone simulation | In-process simulation only — no real drones. GPS coordinates, altitude, and patrol routes are all simulated. |
+| Qwen2.5-7B LLM | ~60–90 s per portfolio extraction on CPU (no GPU). Bedrock Nova 2 Lite would be ~2 s. |
+| S3 CORS | Soham IAM user lacks `s3:PutBucketCORS` — photos are proxied through the backend instead of direct browser upload. |
+
+---
+
+## Writeup
+
+See `WRITEUP.md` for the judges' narrative, architecture decisions, and ADRs.
+
+---
+
+*Milap — bringing families together.*
