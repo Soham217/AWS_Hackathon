@@ -59,7 +59,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           </div>
         </div>
 
-        <p className="relative text-[11px] text-white/35">SafeHaven Aerial · Winter Fair command</p>
+        <p className="relative text-[11px] text-white/35">Milap · Winter Fair command</p>
       </aside>
 
       {/* ── Form ── */}
